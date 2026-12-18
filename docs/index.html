@@ -6134,7 +6134,7 @@
 
       const pwd = document.getElementById('usr-password');
       pwd.value = '';
-      pwd.placeholder = existing ? 'Kosongkan bila tidak diubah' : 'Default: pusakti';
+      pwd.placeholder = existing ? 'Kosongkan bila tidak diubah' : 'Kosongkan untuk kata sandi acak';
       document.getElementById('usr-status').value = existing ? existing.status : 'Aktif';
       document.getElementById('usr-is-admin').checked = existing ? Boolean(existing.is_admin) : false;
       document.getElementById('usr-is-admin-wrap').classList.toggle('hidden', !hasStructureRights());
@@ -6183,7 +6183,11 @@
         }
         closeModal('modal-user-form');
         applyLocal();
-        showToast('Data pegawai tersimpan.');
+        if (res.password) {
+          showStatusPopup(true, 'Akun Dibuat', 'Kata sandi awal untuk ' + res.username + ': ' + res.password + ' (catat sekarang, hanya ditampilkan sekali).');
+        } else {
+          showToast('Data pegawai tersimpan.');
+        }
         syncFromBackend(false);
       }, function (err) {
         hideLoading();

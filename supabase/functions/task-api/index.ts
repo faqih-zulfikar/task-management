@@ -10,6 +10,8 @@
 *   TASK_STORAGE_KEY secret key untuk unggah ke Storage (diisi npm run deploy dari SUPABASE_SECRET_KEY)
  *   SUPER_ADMINS     username tambahan yang mendapat akses Super Admin, dipisah koma (opsional)
  */
+import { Buffer } from "node:buffer";
+(globalThis as Record<string, unknown>).Buffer ??= Buffer;
 import pg from "pg";
 import app from "./app.js";
 
@@ -72,6 +74,7 @@ Deno.serve(async (req) => {
     const e = err as { expose?: boolean; message?: string };
     if (e && e.expose) return json(400, { error: e.message });
     console.error(err);
+    if (Deno.env.get("DEBUG_ERRORS") === "1") return json(500, { error: String(e && e.message || err) });
     return json(500, { error: "Permintaan gagal diproses." });
   }
 });
