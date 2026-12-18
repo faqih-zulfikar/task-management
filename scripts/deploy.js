@@ -1,0 +1,24 @@
+'use strict';
+/**
+ * npm run deploy: build, mengisi secret Edge Function, lalu mengunggah fungsi "task-api".
+ * Perlu login sekali: npx supabase login (membuka browser).
+ */
+const { spawnSync } = require('node:child_process');
+const { loadEnv, projectRef } = require('../src/env');
+
+const env = loadEnv();
+const ref = projectRef(env);
+if (!ref) { console.error('Isi SUPABASE_URL di .env.'); process.exit(1); }
+if (!env.ALLOWED_ORIGINS) { console.error('Isi ALLOWED_ORIGINS di .env.'); process.exit(1); }
+if (!env.SUPABASE_SECRET_KEY) { console.error('Isi SUPABASE_SECRET_KEY di .env (dipakai untuk unggah file ke Storage).'); process.exit(1); }
+
+function supabase(args, quiet) {
+  // Dijalankan tanpa shell agar secret tidak melewati penguraian shell.
+  const r = spawnSync(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['supabase', ...args], { stdio: quiet ? ['ignore', 'ignore', 'inherit'] : 'inherit', shell: process.platform === 'win32' });
+  if (r.status !== 0) { console.error('\nGagal: npx supabase ' + args[0] + ' ' + args[1] + '. Sudah menjalankan "npx supabase login"?'); process.exit(r.status || 1); }
+}
+
+supabase(['secrets', 'set', 'ALLOWED_ORIGINS=' + env.ALLOWED_ORIGINS, 'SUPER_ADMINS=' + (env.SUPER_ADMINS || ''), '--project-ref', ref], true);
+supabase(['secrets', 'set', 'TASK_STORAGE_KEY=' + env.SUPABASE_SECRET_KEY, '--project-ref', ref], true);
+supabase(['functions', 'deploy', 'task-api', '--project-ref', ref, '--no-verify-jwt', '--use-api']);
+console.log(`\nEdge Function aktif: https://${ref}.supabase.co/functions/v1/task-api`);

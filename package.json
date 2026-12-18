@@ -1,0 +1,16 @@
+{
+  "name": "task-management-supabase",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Task Management (From Idea to Impact): frontend di GitHub Pages, backend Supabase Edge Function + PostgreSQL",
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "build": "node scripts/build.js",
+    "deploy": "node scripts/build.js && node scripts/deploy.js",
+    "serve": "node scripts/serve.js",
+    "reset-password": "node scripts/reset-password.js"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": { "pg": "^8.16.3" },
+  "devDependencies": { "esbuild": "^0.25.0", "supabase": "^2.0.0" }
+}

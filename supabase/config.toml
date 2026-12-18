@@ -1,0 +1,6 @@
+# Hanya dipakai untuk "supabase functions deploy". project_id diisi saat deploy lewat --project-ref.
+project_id = "task-management"
+
+[functions.task-api]
+# Aplikasi memakai sesi login sendiri, jadi JWT Supabase tidak diperiksa di gateway.
+verify_jwt = false
