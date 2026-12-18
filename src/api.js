@@ -25,9 +25,15 @@ const MAX_FILE = 8 * 1024 * 1024;
 const KINDS = {
   pdf: /^application\/pdf$/,
   avatar: /^image\/(jpeg|png|webp|gif)$/,
-  gallery: /^image\/(jpeg|png|webp|gif)$/
+  gallery: /^image\/(jpeg|png|webp|gif)$/,
+  hasil: /^(application\/pdf|image\/(jpeg|png|webp|gif)|application\/vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet|presentationml\.presentation))$/
 };
-const EXT = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+const EXT = {
+  'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx'
+};
 
 /** data:<mime>;base64,... → URL publik di bucket task-files. String kosong bila tidak ada data. */
 async function uploadBase64(raw, fileName, mimeHint, kind) {
@@ -67,6 +73,18 @@ const PRE = {
     if (p.foto_base64) p.foto_url = await uploadBase64(p.foto_base64, 'avatar', p.foto_mime_type || 'image/jpeg', 'avatar');
     else if (p.foto_url && !/^https:\/\//.test(p.foto_url)) delete p.foto_url;
     delete p.foto_base64;
+    return [args[0], p];
+  },
+  async addTaskProgress(args) {
+    const p = Object.assign({}, args[1] || {});
+    delete p.file_url;
+    if (p.file_base64) {
+      p.file_name = String(p.file_name || 'hasil').slice(0, 120);
+      const m = String(p.file_base64).match(/^data:([^;,]+);base64,/i);
+      p.file_type = (m ? m[1] : String(p.file_type || '')).toLowerCase();
+      p.file_url = await uploadBase64(p.file_base64, p.file_name, p.file_type, 'hasil');
+    }
+    delete p.file_base64;
     return [args[0], p];
   },
   async saveGalleryPhoto(args) {

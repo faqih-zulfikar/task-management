@@ -22,7 +22,8 @@ const DISPOSISI_COLS = [
   'rapat_hari_tanggal', 'rapat_waktu', 'rapat_tempat', 'rapat_link',
   'rapat_agenda', 'rapat_pimpinan', 'rapat_cp',
   'pdf_url', 'pdf_name', 'created_by', 'created_at', 'updated_at',
-  'unit_id'
+  'unit_id',
+  'tanggal_mulai', 'is_rahasia', 'is_proyek', 'parent_id', 'hasil_json', 'progres_json'
 ];
 
 /** Nama sheet lama → tabel. key = kolom kunci baris. */
@@ -35,7 +36,7 @@ const TABLES = {
       'rapat_agenda', 'rapat_pimpinan', 'rapat_cp', 'created_by', 'created_at']
   },
   Disposisi: { sql: 'disposisi', key: 'id', cols: DISPOSISI_COLS },
-  Notifications: { sql: 'notifications', key: 'id', cols: ['id', 'recipient_username', 'actor_username', 'actor_name', 'disposisi_id', 'title', 'message', 'is_read', 'created_at'] },
+  Notifications: { sql: 'notifications', key: 'id', cols: ['id', 'recipient_username', 'actor_username', 'actor_name', 'disposisi_id', 'title', 'message', 'is_read', 'created_at', 'kategori'] },
   WallGroups: { sql: 'wall_groups', key: 'id', cols: ['id', 'nama_grup', 'deskripsi', 'visibilitas', 'target_tim', 'anggota_json', 'created_by', 'created_at'] },
   WallPosts: {
     sql: 'wall_posts', key: 'id', cols: ['id', 'group_id', 'author_username', 'author_name', 'author_role', 'konten', 'tag',

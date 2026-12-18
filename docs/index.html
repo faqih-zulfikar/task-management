@@ -271,6 +271,35 @@
     #org-drag-ghost { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; max-width: 17rem; }
     .org-node.is-selected { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
     .org-node.is-mine { box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.55); }
+    /* ===== Kalender, Gantt, My Task, Kaleidoskop ===== */
+    .cal-cell { min-height: 92px; }
+    .cal-chip { display:block; font-size:10px; line-height:1.25; padding:2px 6px; border-radius:7px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+    .gantt-wrap { overflow-x:auto; }
+    .gantt-grid { position:relative; }
+    .gantt-row { position:relative; height:58px; border-bottom:1px dashed var(--border-color); }
+    .gantt-bar { position:absolute; top:10px; height:38px; border-radius:999px; overflow:hidden; cursor:pointer; box-shadow:0 6px 14px -8px rgba(15,23,42,.45); transition:transform .15s; }
+    .gantt-bar:hover { transform:translateY(-1px); }
+    .gantt-bar .fill { position:absolute; inset:0 auto 0 0; border-radius:999px; }
+    .gantt-bar .lbl { position:absolute; inset:0; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 14px; color:#fff; font-size:11px; font-weight:700; }
+    .gantt-bar .pct { font-size:15px; font-weight:900; }
+    .gantt-row.is-child .gantt-bar { top:16px; height:26px; }
+    .gantt-row.is-child .gantt-bar .pct { font-size:11px; }
+    .gantt-vline { position:absolute; top:0; bottom:0; width:1px; background:var(--border-color); }
+    .gantt-today { position:absolute; top:0; bottom:0; width:2px; background:#e11d48; z-index:2; }
+    .mt-day { transition: all .15s; }
+    .mt-day.active { background: var(--brand-primary); color:#fff; box-shadow:0 8px 18px -10px var(--brand-primary); }
+    .kal-hero { background: linear-gradient(135deg, #0b1f3a 0%, #003e73 45%, #005FAC 75%, #00717D 100%); }
+    .kal-mosaic img { width:100%; height:100%; object-fit:cover; }
+    .kal-section { break-inside: avoid; page-break-inside: avoid; }
+    .kal-photo { break-inside: avoid; }
+    @media print {
+      body.print-kal * { visibility: hidden !important; }
+      body.print-kal #kal-report, body.print-kal #kal-report * { visibility: visible !important; }
+      body.print-kal #kal-report { position: absolute; left: 0; top: 0; width: 100%; margin: 0; }
+      body.print-kal { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      body.print-kal .kal-noprint { display: none !important; }
+      @page { size: A4; margin: 12mm; }
+    }
   </style>
 </head>
 <body class="min-h-screen antialiased selection:bg-sky-600 selection:text-white">
@@ -336,7 +365,7 @@
           from idea to impact
         </p>
         <p class="text-xs mt-2 opacity-75">
-          Pusakti, BaTii Kementerian Keuangan &bull; Disposisi & Kolaborasi EA
+          Pusakti, BaTii Kementerian Keuangan &bull; Disposisi & Kolaborasi Tim
         </p>
       </div>
 
@@ -436,14 +465,14 @@
           title="Klik untuk Edit Profil, Foto & Jargon"
         >
           <div id="sidebar-avatar" class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center font-bold text-sm shrink-0 overflow-hidden border border-white/30">
-            EA
+            TM
           </div>
           <div class="sidebar-label min-w-0 flex-1">
             <div class="flex items-center gap-1.5">
-              <span id="sidebar-user-name" class="font-bold text-xs truncate">Pengguna EA</span>
+              <span id="sidebar-user-name" class="font-bold text-xs truncate">Pengguna</span>
               <span id="sidebar-admin-badge" class="hidden px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-400 text-slate-900">ADMIN</span>
             </div>
-            <div id="sidebar-user-role" class="text-[11px] text-sky-100 truncate">Tim EA</div>
+            <div id="sidebar-user-role" class="text-[11px] text-sky-100 truncate">Tim</div>
             <div id="sidebar-user-jargon" class="text-[10px] text-sky-200/80 italic truncate mt-0.5">"from idea to impact"</div>
           </div>
         </button>
@@ -456,6 +485,11 @@
           <span class="sidebar-label">Galeri & Hall of Fame</span>
         </button>
 
+        <button type="button" data-nav="mytask" onclick="switchView('mytask')" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-white/15 transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <span class="sidebar-label">My Task</span>
+        </button>
+
         <button type="button" data-nav="dashboard" onclick="switchView('dashboard')" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-white/15 transition">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
           <span class="sidebar-label">Dashboard Monitoring</span>
@@ -463,12 +497,17 @@
 
         <button type="button" data-nav="disposisi" onclick="switchView('disposisi')" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-white/15 transition">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-          <span class="sidebar-label">Disposisi & Kanban</span>
+          <span class="sidebar-label">Disposisi & Tugas</span>
         </button>
 
         <button type="button" data-nav="rekam" onclick="switchView('rekam')" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-white/15 transition">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
           <span class="sidebar-label">Rekam Naskah Dinas</span>
+        </button>
+
+        <button type="button" data-nav="kaleidoskop" onclick="switchView('kaleidoskop')" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-white/15 transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/></svg>
+          <span class="sidebar-label">Kaleidoskop Laporan</span>
         </button>
 
         <button type="button" data-nav="wall" onclick="switchView('wall')" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-white/15 transition">
@@ -517,7 +556,7 @@
       <header class="header-glass border-b sticky top-0 z-20 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
           <div class="lg:hidden w-9 h-9 rounded-xl brand-gradient text-white flex items-center justify-center font-extrabold text-xs shrink-0">
-            EA
+            TM
           </div>
           <div class="min-w-0">
             <h2 id="page-title" class="text-sm sm:text-base font-bold truncate">Galeri & Hall of Fame</h2>
@@ -602,7 +641,7 @@
             class="lg:hidden w-9 h-9 rounded-xl brand-gradient text-white font-bold text-xs flex items-center justify-center overflow-hidden"
             title="Edit Profil"
           >
-            <span id="mobile-header-avatar">EA</span>
+            <span id="mobile-header-avatar">TM</span>
           </button>
         </div>
       </header>
@@ -620,7 +659,7 @@
               <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full brand-badge text-[11px] font-bold">
                 <span>Task Pulse & Reminder Aktif</span>
               </div>
-              <h3 id="pulse-greeting" class="text-base sm:text-lg font-extrabold">Selamat datang di EA Workspace!</h3>
+              <h3 id="pulse-greeting" class="text-base sm:text-lg font-extrabold">Selamat datang di Task Management!</h3>
               <div class="flex flex-wrap items-center gap-2 sm:gap-3 pt-1 text-xs">
                 <span class="px-2.5 py-1 rounded-xl bg-sky-500/10 text-sky-700 dark:text-sky-300 font-semibold">
                   Tugas Aktif Anda: <strong id="pulse-active-count">0</strong>
@@ -717,7 +756,7 @@
           <div class="app-surface border rounded-3xl p-4 sm:p-5 shadow-sm space-y-4">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
-                <h3 class="text-base sm:text-lg font-extrabold">Galeri Dokumentasi & Karya EA</h3>
+                <h3 class="text-base sm:text-lg font-extrabold">Galeri Dokumentasi & Karya</h3>
                 <p class="text-xs opacity-75">Filter berdasarkan jenis galeri, kelola kategori, atau klik foto untuk memperbesar (zoom).</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -775,7 +814,7 @@
                 Ekspor Word (.doc)
               </button>
             </div>
-            <div class="text-xs opacity-75" id="dashboard-scope-label">Cakupan Data: Seluruh Tim EA</div>
+            <div class="text-xs opacity-75" id="dashboard-scope-label">Cakupan Data: Seluruh Tim</div>
           </div>
 
           <!-- ANALISIS BEBAN KERJA -->
@@ -791,10 +830,12 @@
               <select id="workload-team-filter" onchange="workloadTeamFilter = this.value; renderWorkloadAnalysis();" class="px-3 py-2 rounded-xl border text-xs shrink-0"></select>
             </div>
 
+            <div id="workload-level-tabs" class="flex flex-wrap gap-1.5"></div>
             <div id="workload-team-cards" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3"></div>
 
             <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
-              <div class="xl:col-span-2 space-y-3">
+              <div id="workload-unit-list" class="hidden xl:col-span-2 space-y-2.5 max-h-[34rem] overflow-y-auto pr-1"></div>
+              <div id="workload-person-wrap" class="xl:col-span-2 space-y-3">
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] opacity-80">
                   <span class="flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm bg-rose-500 inline-block"></span>High</span>
                   <span class="flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm bg-amber-400 inline-block"></span>Medium</span>
@@ -824,13 +865,19 @@
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2">
                 <button type="button" id="btn-mode-kanban" onclick="setDisposisiViewMode('kanban')" class="px-3.5 py-2 rounded-xl brand-gradient text-white text-xs font-semibold transition">
-                  Kanban Board
+                  Kanban
                 </button>
                 <button type="button" id="btn-mode-list" onclick="setDisposisiViewMode('list')" class="px-3.5 py-2 rounded-xl app-subtle border text-xs font-semibold transition">
-                  Daftar Kartu
+                  Daftar
                 </button>
-                <button type="button" onclick="openNonNdModal()" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition">
-                  + Tugas Non-ND
+                <button type="button" id="btn-mode-calendar" onclick="setDisposisiViewMode('calendar')" class="px-3.5 py-2 rounded-xl app-subtle border text-xs font-semibold transition">
+                  Kalender
+                </button>
+                <button type="button" id="btn-mode-gantt" onclick="setDisposisiViewMode('gantt')" class="px-3.5 py-2 rounded-xl app-subtle border text-xs font-semibold transition">
+                  Gantt Chart
+                </button>
+                <button type="button" onclick="openNonNdModal({})" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition">
+                  + Tugas / Proyek
                 </button>
                 <button type="button" onclick="switchView('rekam')" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition">
                   + Rekam ND / Undangan
@@ -851,9 +898,13 @@
                   <option value="Undangan">Undangan (UND-)</option>
                   <option value="Non-ND">Non-ND</option>
                 </select>
+                <select id="filter-team" onchange="renderDisposisi()" class="px-3 py-2 rounded-xl border text-xs"></select>
                 <select id="filter-scope" onchange="renderDisposisi()" class="px-3 py-2 rounded-xl border text-xs">
                   <option value="ALL">Semua Tugas</option>
-                  <option value="MINE">Tugas Saya</option>
+                  <option value="MINE">Ditugaskan ke Saya</option>
+                  <option value="GIVEN">Saya Berikan</option>
+                  <option value="PROJECT">Proyek saja</option>
+                  <option value="RAHASIA">Rahasia saja</option>
                 </select>
               </div>
             </div>
@@ -894,6 +945,8 @@
           </div>
 
           <div id="list-container" class="hidden grid-cols-1 md:grid-cols-2 gap-4"></div>
+          <div id="calendar-container" class="hidden"></div>
+          <div id="gantt-container" class="hidden"></div>
         </section>
 
         <!-- =============================================================== -->
@@ -943,7 +996,7 @@
                 </div>
                 <div>
                   <label class="block text-xs font-semibold mb-1">Nomor Naskah Dinas *</label>
-                  <input id="nd-nomor" type="text" required oninput="autoDetectJenisFromNomor()" placeholder="Contoh: ND-120/EA/2026 atau UND-45/EA/2026" class="w-full px-3 py-2.5 rounded-xl border text-xs" />
+                  <input id="nd-nomor" type="text" required oninput="autoDetectJenisFromNomor()" placeholder="Contoh: ND-120/XX/2026 atau UND-45/XX/2026" class="w-full px-3 py-2.5 rounded-xl border text-xs" />
                 </div>
                 <div>
                   <label class="block text-xs font-semibold mb-1">Tanggal Naskah Dinas *</label>
@@ -1043,9 +1096,14 @@
                 </div>
               </div>
 
+              <label class="flex items-center gap-2 p-3 rounded-2xl app-subtle border text-xs cursor-pointer">
+                <input id="nd-rahasia" type="checkbox" />
+                <span><span class="font-bold">🔒 Rahasia</span> <span class="opacity-70">— hanya terlihat oleh pemberi tugas dan PIC yang ditugaskan.</span></span>
+              </label>
+
               <div class="p-4 rounded-2xl app-subtle border space-y-2">
                 <div class="flex items-center justify-between">
-                  <label class="text-xs font-bold">Pilih PIC Tim EA (Klik untuk pilih, klik ★ untuk Lead PIC)</label>
+                  <label class="text-xs font-bold">Pilih PIC (Klik untuk pilih, klik ★ untuk Lead PIC)</label>
                   <span id="nd-lead-label" class="text-[11px] font-semibold text-amber-600">Lead: Belum dipilih</span>
                 </div>
                 <div id="nd-pic-selector" class="flex flex-wrap gap-2"></div>
@@ -1077,11 +1135,81 @@
         <!-- =============================================================== -->
         <!-- VIEW 5: WALL & GRUP TEMATIK                                     -->
         <!-- =============================================================== -->
+        <!-- =============================================================== -->
+        <!-- VIEW: MY TASK                                                   -->
+        <!-- =============================================================== -->
+        <section id="view-mytask" class="view-section hidden space-y-5 animate-fade">
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+            <div class="xl:col-span-2 space-y-4">
+              <div class="app-surface border rounded-3xl p-5 shadow-sm">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider opacity-60">Hari ini</div>
+                    <h3 id="mt-greeting" class="text-lg sm:text-xl font-extrabold truncate">Hi!</h3>
+                    <div id="mt-today-label" class="text-xs opacity-70"></div>
+                  </div>
+                  <div class="flex flex-wrap justify-end gap-2 shrink-0">
+                    <button type="button" onclick="openNonNdModal({ self: true })" class="px-3.5 py-2.5 rounded-2xl app-subtle border text-xs font-bold">+ Task Saya</button>
+                    <button type="button" onclick="openNonNdModal({})" class="px-3.5 py-2.5 rounded-2xl brand-gradient text-white text-xs font-bold shadow">+ Tugaskan</button>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 mt-4">
+                  <button type="button" onclick="shiftMyTaskWeek(-7)" class="w-8 h-8 rounded-full app-subtle border text-sm font-bold shrink-0" title="Minggu sebelumnya">‹</button>
+                  <div id="mt-week-strip" class="grid grid-cols-7 gap-1 flex-1"></div>
+                  <button type="button" onclick="shiftMyTaskWeek(7)" class="w-8 h-8 rounded-full app-subtle border text-sm font-bold shrink-0" title="Minggu berikutnya">›</button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div id="mt-tabs" class="flex flex-wrap gap-1.5"></div>
+                <select id="mt-range" onchange="renderMyTask()" class="px-3 py-2 rounded-xl border text-xs">
+                  <option value="day">Hari terpilih</option>
+                  <option value="week">Minggu ini</option>
+                  <option value="all" selected>Semua yang aktif</option>
+                </select>
+              </div>
+              <div id="mt-list" class="space-y-2.5"></div>
+            </div>
+
+            <div class="space-y-4">
+              <div class="app-surface border rounded-3xl p-5 shadow-sm">
+                <div id="mt-stat-total" class="text-2xl font-extrabold">0 Tugas</div>
+                <div class="text-xs opacity-70">aktif ditugaskan ke Anda</div>
+                <div class="text-[11px] font-bold uppercase tracking-wider opacity-60 mt-4">Tenggat per hari (minggu ini)</div>
+                <div id="mt-stat-bars" class="flex items-end gap-2 h-36 mt-2"></div>
+                <div id="mt-stat-kpis" class="grid grid-cols-3 gap-2 mt-4 text-center"></div>
+              </div>
+              <div class="app-surface border rounded-3xl p-5 shadow-sm">
+                <h4 class="font-bold text-sm mb-3">Aktivitas Terbaru</h4>
+                <div id="mt-activity" class="space-y-2.5 text-xs"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- VIEW: KALEIDOSKOP LAPORAN                                       -->
+        <!-- =============================================================== -->
+        <section id="view-kaleidoskop" class="view-section hidden space-y-4 animate-fade">
+          <div class="app-surface border rounded-2xl p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3 kal-noprint">
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="kal-period" onchange="renderKaleidoskop()" class="px-3 py-2 rounded-xl border text-xs font-semibold"></select>
+              <select id="kal-scope" onchange="renderKaleidoskop()" class="px-3 py-2 rounded-xl border text-xs"></select>
+              <input id="kal-title" type="text" oninput="renderKaleidoskop()" placeholder="Judul sampul (opsional)" class="px-3 py-2 rounded-xl border text-xs w-full sm:w-56" />
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-[11px] opacity-70">Tugas rahasia tidak dimuat dalam laporan.</span>
+              <button type="button" onclick="printKaleidoskop()" class="px-4 py-2 rounded-xl brand-gradient text-white text-xs font-bold shadow">Cetak / Simpan PDF</button>
+            </div>
+          </div>
+          <div id="kal-report" class="space-y-6"></div>
+        </section>
+
         <section id="view-wall" class="view-section hidden space-y-5 animate-fade">
           <div class="grid grid-cols-1 lg:grid-cols-4 gap-5">
             <div class="app-surface border rounded-2xl p-4 space-y-3 h-fit">
               <div class="flex items-center justify-between">
-                <h4 class="font-bold text-xs uppercase tracking-wider">Grup Tematik EA</h4>
+                <h4 class="font-bold text-xs uppercase tracking-wider">Grup Tematik</h4>
                 <button type="button" onclick="openModal('modal-new-group')" class="text-xs font-bold text-sky-600 hover:underline">+ Grup</button>
               </div>
               <div id="wall-groups-list" class="space-y-1.5"></div>
@@ -1115,7 +1243,7 @@
         <section id="view-games" class="view-section hidden space-y-5 animate-fade">
           <div class="app-surface border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 class="font-extrabold text-base">Mini-Game Ringan Tim EA</h3>
+              <h3 class="font-extrabold text-base">Mini-Game Ringan Tim</h3>
               <p class="text-xs opacity-75">Hiburan singkat ringan memori & kuota: Sudoku dan Tic-Tac-Toe (XOX).</p>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -1234,9 +1362,9 @@
       <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
       <span>Disposisi</span>
     </button>
-    <button type="button" onclick="switchView('rekam')" class="mob-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold" data-nav="rekam">
-      <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
-      <span>Rekam ND</span>
+    <button type="button" onclick="switchView('mytask')" class="mob-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold" data-nav="mytask">
+      <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      <span>My Task</span>
     </button>
     <button type="button" onclick="openModal('modal-mobile-more')" class="mob-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold">
       <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -1260,7 +1388,7 @@
             <div>
               <span id="zoom-gallery-kat" class="px-2 py-0.5 rounded-full text-[10px] font-bold brand-badge">Galeri</span>
               <h4 id="zoom-gallery-title" class="font-extrabold text-sm mt-1">Judul Karya</h4>
-              <p id="zoom-gallery-meta" class="text-[11px] opacity-65">Oleh Tim EA</p>
+              <p id="zoom-gallery-meta" class="text-[11px] opacity-65">Oleh Tim</p>
             </div>
             <button type="button" onclick="closeModal('modal-gallery-zoom')" class="p-1.5 rounded-xl app-subtle border text-xs font-bold shrink-0">✕</button>
           </div>
@@ -1358,12 +1486,14 @@
         <button type="button" onclick="closeModal('modal-mobile-more')" class="p-1.5 rounded-lg app-subtle text-xs font-bold">Tutup</button>
       </div>
       <div class="grid grid-cols-2 gap-2.5 text-xs font-semibold">
-        <button type="button" onclick="closeModal('modal-mobile-more'); switchView('wall');" class="p-3 rounded-2xl app-subtle border text-left">Wall & Grup EA</button>
+        <button type="button" onclick="closeModal('modal-mobile-more'); switchView('rekam');" class="p-3 rounded-2xl app-subtle border text-left">Rekam Naskah Dinas</button>
+        <button type="button" onclick="closeModal('modal-mobile-more'); switchView('kaleidoskop');" class="p-3 rounded-2xl app-subtle border text-left">Kaleidoskop Laporan</button>
+        <button type="button" onclick="closeModal('modal-mobile-more'); switchView('wall');" class="p-3 rounded-2xl app-subtle border text-left">Wall & Grup</button>
         <button type="button" onclick="closeModal('modal-mobile-more'); switchView('games');" class="p-3 rounded-2xl app-subtle border text-left">Mini-Game Ringan</button>
         <button type="button" onclick="closeModal('modal-mobile-more'); switchView('users');" class="p-3 rounded-2xl app-subtle border text-left">Manajemen Tim</button>
         <button type="button" onclick="closeModal('modal-mobile-more'); openProfileModal();" class="p-3 rounded-2xl app-subtle border text-left">Edit Profil Saya</button>
-        <button id="mobile-admin-db-btn" type="button" onclick="closeModal('modal-mobile-more'); openAdminSpreadsheetDatabase();" class="hidden p-3 rounded-2xl bg-emerald-600 text-white text-left col-span-2">📊 Buka Spreadsheet Database</button>
-        <button type="button" onclick="closeModal('modal-mobile-more'); openNonNdModal();" class="p-3 rounded-2xl bg-teal-600 text-white text-left col-span-2">+ Tambah Tugas Non-ND</button>
+        <button id="mobile-admin-db-btn" type="button" onclick="closeModal('modal-mobile-more'); openAdminSpreadsheetDatabase();" class="hidden p-3 rounded-2xl bg-emerald-600 text-white text-left col-span-2">📊 Buka Database</button>
+        <button type="button" onclick="closeModal('modal-mobile-more'); openNonNdModal({});" class="p-3 rounded-2xl bg-teal-600 text-white text-left col-span-2">+ Tambah Tugas / Proyek</button>
         <button type="button" onclick="closeModal('modal-mobile-more'); logout();" class="p-3 rounded-2xl bg-rose-600 text-white text-left col-span-2">Keluar Sesi</button>
       </div>
     </div>
@@ -1374,47 +1504,60 @@
     <div class="app-surface border rounded-3xl w-full max-w-3xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-fade">
       <div class="p-4 sm:p-5 border-b flex items-start justify-between gap-3" style="border-color: var(--border-color);">
         <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2 mb-1">
+          <div class="flex flex-wrap items-center gap-1.5 mb-1">
             <span id="det-badge-jenis" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold brand-badge">Nota Dinas</span>
-            <span id="det-nomor" class="text-xs font-bold opacity-75">ND-001</span>
+            <span id="det-badge-prio" class="px-2 py-0.5 rounded-full text-[10px] font-bold"></span>
+            <span id="det-badge-rahasia" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-white">🔒 Rahasia</span>
+            <span id="det-badge-proyek" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-600 text-white">📁 Proyek</span>
+            <span id="det-nomor" class="text-xs font-bold opacity-75"></span>
           </div>
-          <h3 id="det-perihal" class="text-sm sm:text-base font-extrabold leading-snug">Perihal Naskah</h3>
+          <h3 id="det-perihal" class="text-sm sm:text-base font-extrabold leading-snug">Perihal</h3>
+          <button type="button" id="det-parent-link" class="hidden mt-1 text-[11px] font-semibold text-violet-600 hover:underline"></button>
+          <div id="det-role-hint" class="text-[11px] opacity-70 mt-1"></div>
         </div>
         <button type="button" onclick="closeModal('modal-detail')" class="p-2 rounded-xl app-subtle border text-xs font-bold shrink-0">✕</button>
       </div>
 
-      <div class="flex border-b px-4 pt-2 gap-2 app-subtle" style="border-color: var(--border-color);">
-        <button type="button" onclick="switchDetailTab(1)" id="det-tab-btn-1" class="det-tab-btn px-3.5 py-2 rounded-t-xl text-xs font-bold border-b-2 border-sky-600 text-sky-600">
-          1. Tindak Lanjut & PIC
-        </button>
-        <button type="button" onclick="switchDetailTab(2)" id="det-tab-btn-2" class="det-tab-btn px-3.5 py-2 rounded-t-xl text-xs font-semibold opacity-70">
-          2. Detail Naskah & Rapat
-        </button>
-        <button type="button" onclick="switchDetailTab(3)" id="det-tab-btn-3" class="det-tab-btn px-3.5 py-2 rounded-t-xl text-xs font-semibold opacity-70">
-          3. Riwayat Berjenjang
-        </button>
+      <div class="flex border-b px-4 pt-2 gap-1 app-subtle overflow-x-auto" style="border-color: var(--border-color);">
+        <button type="button" onclick="switchDetailTab(1)" id="det-tab-btn-1" class="det-tab-btn px-3 py-2 rounded-t-xl text-xs font-bold whitespace-nowrap">Tindak Lanjut</button>
+        <button type="button" onclick="switchDetailTab(2)" id="det-tab-btn-2" class="det-tab-btn px-3 py-2 rounded-t-xl text-xs font-semibold whitespace-nowrap">Progres & Hasil</button>
+        <button type="button" onclick="switchDetailTab(3)" id="det-tab-btn-3" class="det-tab-btn px-3 py-2 rounded-t-xl text-xs font-semibold whitespace-nowrap">Sub-Tugas</button>
+        <button type="button" onclick="switchDetailTab(4)" id="det-tab-btn-4" class="det-tab-btn px-3 py-2 rounded-t-xl text-xs font-semibold whitespace-nowrap">Detail Naskah</button>
+        <button type="button" onclick="switchDetailTab(5)" id="det-tab-btn-5" class="det-tab-btn px-3 py-2 rounded-t-xl text-xs font-semibold whitespace-nowrap">Riwayat</button>
       </div>
 
       <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
         <div id="det-tab-1" class="det-tab-pane space-y-4">
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
-              <label class="block text-xs font-semibold mb-1">Status Tugas</label>
+              <label class="block text-xs font-semibold mb-1">Status</label>
               <select id="det-status" onchange="syncProgressFromStatus()" class="w-full px-3 py-2 rounded-xl border text-xs font-semibold">
                 <option value="Not Started">Not Started</option>
                 <option value="In Progress">In Progress</option>
-                <option value="Done">Done (Siap Review)</option>
+                <option value="Done">Done (Siap Reviu)</option>
                 <option value="Close">Close (Selesai)</option>
               </select>
             </div>
             <div>
-              <label class="block text-xs font-semibold mb-1">Progres (<span id="det-progress-val">0</span>%)</label>
-              <input id="det-progress" type="range" min="0" max="100" step="5" oninput="document.getElementById('det-progress-val').textContent = this.value" class="w-full mt-2" />
+              <label class="block text-xs font-semibold mb-1">Prioritas</label>
+              <select id="det-prioritas" class="w-full px-3 py-2 rounded-xl border text-xs font-semibold">
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold mb-1">Mulai</label>
+              <input id="det-mulai" type="date" class="w-full px-3 py-2 rounded-xl border text-xs" />
             </div>
             <div>
               <label class="block text-xs font-semibold mb-1">Target Selesai</label>
               <input id="det-target" type="date" class="w-full px-3 py-2 rounded-xl border text-xs" />
             </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Progres (<span id="det-progress-val">0</span>%)<span id="det-progress-note" class="font-normal opacity-70"></span></label>
+            <input id="det-progress" type="range" min="0" max="100" step="5" oninput="document.getElementById('det-progress-val').textContent = this.value" class="w-full" />
           </div>
 
           <div class="p-3.5 rounded-2xl app-subtle border space-y-2">
@@ -1426,25 +1569,62 @@
           </div>
 
           <div>
-            <label class="block text-xs font-semibold mb-1">Catatan Disposisi / Progres</label>
-            <textarea id="det-catatan" rows="3" placeholder="Tuliskan catatan disposisi atau perkembangan hasil kerja..." class="w-full px-3 py-2 rounded-xl border text-xs"></textarea>
+            <label class="block text-xs font-semibold mb-1">Catatan Disposisi <span class="font-normal opacity-70">(diisi pemberi tugas)</span></label>
+            <textarea id="det-catatan" rows="3" placeholder="Arahan pemberi tugas..." class="w-full px-3 py-2 rounded-xl border text-xs"></textarea>
+            <div id="det-catatan-hint" class="hidden text-[11px] opacity-70 mt-1">Catatan progres dan hasil pekerjaan disampaikan di tab <button type="button" onclick="switchDetailTab(2)" class="font-bold text-sky-600 hover:underline">Progres & Hasil</button>.</div>
           </div>
 
           <div id="det-rating-box" class="p-3.5 rounded-2xl border border-amber-400/40 bg-amber-500/5 space-y-2">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-bold">Evaluasi Kualitas Pimpinan (1-5 Bintang)</span>
+              <span class="text-xs font-bold">Evaluasi Kualitas oleh Pemberi Tugas (1-5 Bintang)</span>
               <div id="det-stars" class="flex gap-1"></div>
             </div>
-            <input id="det-feedback" type="text" placeholder="Feedback atau apresiasi pimpinan..." class="w-full px-3 py-2 rounded-xl border text-xs" />
+            <input id="det-feedback" type="text" placeholder="Feedback atau apresiasi..." class="w-full px-3 py-2 rounded-xl border text-xs" />
           </div>
         </div>
 
-        <div id="det-tab-2" class="det-tab-pane hidden space-y-3 text-xs">
+        <div id="det-tab-2" class="det-tab-pane hidden space-y-4">
+          <form id="det-progress-form" onsubmit="return submitTaskProgress(event);" class="p-3.5 rounded-2xl border border-sky-500/30 bg-sky-500/5 space-y-2.5 text-xs">
+            <div class="font-bold">Laporkan Progres / Hasil Pekerjaan</div>
+            <textarea id="prg-text" rows="3" placeholder="Apa yang sudah dikerjakan, kendala, atau ringkasan hasil..." class="w-full px-3 py-2 rounded-xl border"></textarea>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <div>
+                <label class="block font-semibold mb-1">Progres menjadi (<span id="prg-progress-val">-</span>)</label>
+                <input id="prg-progress" type="range" min="0" max="100" step="5" oninput="document.getElementById('prg-progress-val').textContent = this.value + '%'; this.dataset.touched = '1';" class="w-full" />
+              </div>
+              <div>
+                <label class="block font-semibold mb-1">Lampiran hasil (PDF, gambar, Word, Excel, PowerPoint, maks 8 MB)</label>
+                <input id="prg-file" type="file" accept=".pdf,image/*,.docx,.xlsx,.pptx" class="w-full text-[11px]" />
+              </div>
+            </div>
+            <div class="flex justify-end">
+              <button type="submit" class="px-4 py-2 rounded-xl brand-gradient text-white font-bold shadow">Kirim Progres</button>
+            </div>
+          </form>
+          <div>
+            <div class="text-xs font-bold mb-2">Hasil Pekerjaan</div>
+            <div id="det-hasil-list" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs"></div>
+          </div>
+          <div>
+            <div class="text-xs font-bold mb-2">Log Progres</div>
+            <div id="det-progress-log" class="space-y-2 text-xs"></div>
+          </div>
+        </div>
+
+        <div id="det-tab-3" class="det-tab-pane hidden space-y-3 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <div id="det-sub-summary" class="font-semibold"></div>
+            <button type="button" id="det-add-sub-btn" onclick="openNonNdModal({ parentId: currentDetailId })" class="px-3 py-1.5 rounded-xl bg-violet-600 text-white font-bold">+ Sub-Tugas</button>
+          </div>
+          <div id="det-sub-list" class="space-y-2"></div>
+        </div>
+
+        <div id="det-tab-4" class="det-tab-pane hidden space-y-3 text-xs">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl app-subtle border">
             <div><span class="opacity-70">Pengirim:</span> <strong id="det-pengirim">-</strong></div>
             <div><span class="opacity-70">Tujuan:</span> <strong id="det-tujuan">-</strong></div>
             <div><span class="opacity-70">Tanggal Naskah:</span> <strong id="det-tanggal">-</strong></div>
-            <div><span class="opacity-70">Disposisi Dari:</span> <strong id="det-disp-dari">-</strong></div>
+            <div><span class="opacity-70">Pemberi Tugas:</span> <strong id="det-disp-dari">-</strong></div>
           </div>
 
           <div id="det-undangan-section" class="hidden p-4 rounded-2xl border border-sky-500/30 bg-sky-500/5 space-y-2">
@@ -1456,39 +1636,31 @@
             <div><span class="opacity-70">Pimpinan Rapat:</span> <strong id="det-rapat-pimpinan">-</strong></div>
             <div><span class="opacity-70">Contact Person:</span> <strong id="det-rapat-cp">-</strong></div>
             <div id="det-rapat-link-actions" class="hidden pt-2 flex flex-wrap gap-2">
-              <a id="det-join-link" href="#" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-sky-600 text-white font-semibold text-xs">
-                Gabung Rapat Online
-              </a>
-              <button type="button" onclick="copyCurrentMeetingLink()" class="px-3.5 py-2 rounded-xl app-surface border font-semibold text-xs">
-                Salin Tautan
-              </button>
+              <a id="det-join-link" href="#" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-sky-600 text-white font-semibold text-xs">Gabung Rapat Online</a>
+              <button type="button" onclick="copyCurrentMeetingLink()" class="px-3.5 py-2 rounded-xl app-surface border font-semibold text-xs">Salin Tautan</button>
             </div>
           </div>
 
           <div>
-            <div class="font-bold mb-1">Isi Naskah Dinas (Seluruh Teks):</div>
+            <div class="font-bold mb-1">Isi / Rincian:</div>
             <div id="det-isi" class="p-3.5 rounded-2xl app-subtle border whitespace-pre-line leading-relaxed max-h-60 overflow-y-auto">-</div>
           </div>
 
           <div id="det-pdf-link-box" class="hidden">
-            <a id="det-pdf-url" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl brand-gradient text-white font-semibold">
-              Buka Dokumen PDF Asli
-            </a>
+            <a id="det-pdf-url" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl brand-gradient text-white font-semibold">Buka Dokumen PDF Asli</a>
           </div>
         </div>
 
-        <div id="det-tab-3" class="det-tab-pane hidden space-y-3">
+        <div id="det-tab-5" class="det-tab-pane hidden space-y-3">
           <div id="det-history-list" class="space-y-2.5 text-xs"></div>
         </div>
       </div>
 
       <div class="p-4 border-t flex items-center justify-between gap-2" style="border-color: var(--border-color);">
-        <button id="det-delete-btn" type="button" onclick="handleDeleteDisposisi()" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold">
-          Hapus Tugas
-        </button>
-        <div class="flex items-center gap-2">
+        <button id="det-delete-btn" type="button" onclick="handleDeleteDisposisi()" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold">Hapus Tugas</button>
+        <div class="flex items-center gap-2 ml-auto">
           <button type="button" onclick="closeModal('modal-detail')" class="px-4 py-2 rounded-xl app-subtle border text-xs font-semibold">Tutup</button>
-          <button type="button" onclick="saveDetailChanges()" class="px-5 py-2 rounded-xl brand-gradient text-white text-xs font-bold shadow">Simpan Perubahan</button>
+          <button id="det-save-btn" type="button" onclick="saveDetailChanges()" class="px-5 py-2 rounded-xl brand-gradient text-white text-xs font-bold shadow">Simpan Perubahan</button>
         </div>
       </div>
     </div>
@@ -1496,19 +1668,28 @@
 
   <!-- Modal Tugas Non-ND -->
   <div id="modal-non-nd" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-    <div class="app-surface border rounded-3xl w-full max-w-xl p-5 sm:p-6 space-y-4 shadow-2xl animate-fade">
+    <div class="app-surface border rounded-3xl w-full max-w-xl p-5 sm:p-6 space-y-4 shadow-2xl animate-fade my-auto">
       <div class="flex items-center justify-between border-b pb-3" style="border-color: var(--border-color);">
-        <h3 class="font-extrabold text-base">Tambah Penugasan Non-ND</h3>
+        <h3 id="nonnd-title" class="font-extrabold text-base">Tambah Tugas</h3>
         <button type="button" onclick="closeModal('modal-non-nd')" class="p-1.5 rounded-xl app-subtle text-xs font-bold">✕</button>
       </div>
 
       <form onsubmit="return handleSaveNonNdTask(event);" class="space-y-3.5 text-xs">
-        <div>
-          <label class="block font-semibold mb-1">Judul / Nama Penugasan *</label>
-          <input id="nonnd-perihal" type="text" required placeholder="Contoh: Penyusunan Katalog Aplikasi SPBE Q4" class="w-full px-3 py-2.5 rounded-xl border" />
+        <div id="nonnd-parent-box" class="hidden p-3 rounded-2xl border border-violet-400/50 bg-violet-500/5">
+          <label class="block font-semibold mb-1">Bagian dari Proyek</label>
+          <select id="nonnd-parent" onchange="renderNonNdFlags()" class="w-full px-3 py-2.5 rounded-xl border"></select>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block font-semibold mb-1">Judul Tugas / Proyek *</label>
+          <input id="nonnd-perihal" type="text" required maxlength="200" placeholder="Contoh: Penyusunan Katalog Aplikasi Q4" class="w-full px-3 py-2.5 rounded-xl border" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block font-semibold mb-1">Mulai *</label>
+            <input id="nonnd-mulai" type="date" required class="w-full px-3 py-2.5 rounded-xl border" />
+          </div>
           <div>
             <label class="block font-semibold mb-1">Target Selesai *</label>
             <input id="nonnd-target" type="date" required class="w-full px-3 py-2.5 rounded-xl border" />
@@ -1516,21 +1697,33 @@
           <div>
             <label class="block font-semibold mb-1">Prioritas</label>
             <select id="nonnd-prioritas" class="w-full px-3 py-2.5 rounded-xl border">
-              <option value="High">High</option>
+              <option value="High">High (popup ke PIC)</option>
               <option value="Medium" selected>Medium</option>
               <option value="Low">Low</option>
             </select>
           </div>
         </div>
 
+        <div id="nonnd-flags" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <label class="flex items-start gap-2 p-3 rounded-2xl app-subtle border cursor-pointer">
+            <input id="nonnd-proyek" type="checkbox" class="mt-0.5" />
+            <span><span class="font-bold">📁 Jadikan Proyek</span><br /><span class="opacity-70">Tugas kompleks yang dipecah menjadi sub-tugas.</span></span>
+          </label>
+          <label class="flex items-start gap-2 p-3 rounded-2xl app-subtle border cursor-pointer">
+            <input id="nonnd-rahasia" type="checkbox" class="mt-0.5" />
+            <span><span class="font-bold">🔒 Rahasia</span><br /><span class="opacity-70">Hanya terlihat oleh pemberi tugas dan yang ditugaskan.</span></span>
+          </label>
+        </div>
+        <div id="nonnd-inherit-note" class="hidden text-[11px] opacity-75">Sub-tugas mengikuti sifat rahasia proyek induknya.</div>
+
         <div>
-          <label class="block font-semibold mb-1">Isi / Rincian Penugasan</label>
-          <textarea id="nonnd-isi" rows="2" placeholder="Rincian tugas internal tim..." class="w-full px-3 py-2.5 rounded-xl border"></textarea>
+          <label class="block font-semibold mb-1">Isi / Rincian</label>
+          <textarea id="nonnd-isi" rows="2" placeholder="Rincian pekerjaan..." class="w-full px-3 py-2.5 rounded-xl border"></textarea>
         </div>
 
         <div>
-          <label class="block font-semibold mb-1">Catatan Disposisi Non-ND</label>
-          <textarea id="nonnd-catatan" rows="2" placeholder="Catatan arahan khusus..." class="w-full px-3 py-2.5 rounded-xl border"></textarea>
+          <label class="block font-semibold mb-1">Catatan Disposisi</label>
+          <textarea id="nonnd-catatan" rows="2" placeholder="Arahan khusus dari pemberi tugas..." class="w-full px-3 py-2.5 rounded-xl border"></textarea>
         </div>
 
         <div class="p-3 rounded-2xl app-subtle border space-y-2">
@@ -1538,7 +1731,8 @@
             <span class="font-bold">Pilih PIC & Lead (★)</span>
             <span id="nonnd-lead-label" class="text-[11px] font-semibold text-amber-600">Lead: -</span>
           </div>
-          <div id="nonnd-pic-selector" class="flex flex-wrap gap-1.5"></div>
+          <input id="nonnd-pic-search" type="text" oninput="renderNonNdSelectors()" placeholder="Cari nama..." class="w-full px-3 py-2 rounded-xl border" />
+          <div id="nonnd-pic-selector" class="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto"></div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1548,15 +1742,34 @@
           </div>
           <div>
             <label class="block font-semibold mb-1">Tag (#)</label>
-            <input id="nonnd-tags" type="text" placeholder="#Internal, #Arsitektur" class="w-full px-3 py-2 rounded-xl border" />
+            <input id="nonnd-tags" type="text" placeholder="#Prototype, #Produk, #Kegiatan" class="w-full px-3 py-2 rounded-xl border" />
           </div>
         </div>
 
         <div class="flex justify-end gap-2 pt-3 border-t" style="border-color: var(--border-color);">
           <button type="button" onclick="closeModal('modal-non-nd')" class="px-4 py-2 rounded-xl app-subtle border font-semibold">Batal</button>
-          <button type="submit" class="px-5 py-2 rounded-xl bg-teal-600 text-white font-bold shadow">Simpan Tugas Non-ND</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-teal-600 text-white font-bold shadow">Simpan</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal Popup Tugas Prioritas Tinggi -->
+  <div id="modal-high-priority" class="hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="app-surface border rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden animate-fade">
+      <div class="p-5 bg-gradient-to-r from-rose-600 to-amber-500 text-white">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center text-2xl">⚡</div>
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-wider opacity-90">Perhatian</div>
+            <h3 class="font-extrabold text-base">Tugas Prioritas Tinggi untuk Anda</h3>
+          </div>
+        </div>
+      </div>
+      <div id="hp-list" class="p-4 space-y-2.5 max-h-[55vh] overflow-y-auto"></div>
+      <div class="p-4 border-t flex justify-end gap-2" style="border-color: var(--border-color);">
+        <button type="button" onclick="dismissHighPriorityPopup()" class="px-5 py-2 rounded-xl brand-gradient text-white text-xs font-bold shadow">Saya Mengerti</button>
+      </div>
     </div>
   </div>
 
@@ -1571,7 +1784,7 @@
       <form onsubmit="return handleSaveUserProfile(event);" class="space-y-3.5 text-xs">
         <div class="flex items-center gap-4">
           <div id="prof-preview-avatar" class="w-16 h-16 rounded-2xl brand-gradient text-white font-extrabold text-lg flex items-center justify-center overflow-hidden shrink-0">
-            EA
+            TM
           </div>
           <div class="space-y-1.5">
             <label class="cursor-pointer inline-block px-3.5 py-2 rounded-xl app-subtle border font-semibold hover:opacity-85 transition">
@@ -1728,7 +1941,7 @@
         </div>
         <div>
           <label class="block font-semibold mb-1">Nama Unit *</label>
-          <input id="unit-nama" type="text" required maxlength="80" placeholder="mis. Tim EA 3 / Bidang Tata Kelola TI" class="w-full px-3 py-2 rounded-xl border" />
+          <input id="unit-nama" type="text" required maxlength="80" placeholder="mis. Tim 3 / Bidang Tata Kelola TI" class="w-full px-3 py-2 rounded-xl border" />
         </div>
         <div>
           <label class="block font-semibold mb-1">Kepala Unit</label>
@@ -2497,6 +2710,7 @@
       renderNotifications();
       switchView('gallery');
       showToast('Selamat datang kembali, ' + currentUser.nama_lengkap + '!');
+      setTimeout(checkHighPriorityPopup, 800);
     }
 
     function logout(silent) {
@@ -2534,7 +2748,7 @@
       return {
         user_id: String(u.user_id || uname),
         username: uname,
-        nama_lengkap: String(u.nama_lengkap || u.name || u.username || 'Anggota EA'),
+        nama_lengkap: String(u.nama_lengkap || u.name || u.username || 'Anggota'),
         role: role,
         tim: String(u.tim || u.team || ''),
         unit_id: String(u.unit_id || ''),
@@ -2699,11 +2913,13 @@
     function switchView(viewName) {
       const titles = {
         gallery: ['Galeri & Hall of Fame', 'Top 5 peringkat bintang, galeri karya slider & grid, serta reminder rapat'],
-        dashboard: ['Dashboard Monitoring EA', 'Ringkasan kinerja, beban kerja tim, & jadwal rapat'],
-        disposisi: ['Disposisi & Kanban Board', 'Kelola progres tugas Nota Dinas, Undangan, & Non-ND'],
+        dashboard: ['Dashboard Monitoring', 'Ringkasan kinerja, beban kerja tim, & jadwal rapat'],
+        mytask: ['My Task', 'Tugas untuk Anda, tugas yang Anda berikan, dan task pribadi'],
+        disposisi: ['Disposisi & Tugas', 'Kanban, daftar, kalender, & Gantt chart seluruh tugas Eselon III'],
+        kaleidoskop: ['Kaleidoskop Laporan', 'Rekap kegiatan, dokumentasi, & karya dalam format laporan'],
         rekam: ['Rekam Naskah Dinas', 'Drag & Drop / Open Folder PDF Nota Dinas & Undangan'],
         wall: ['Wall & Grup Tematik', 'Ruang kolaborasi, diskusi, & pengumuman tim'],
-        games: ['Mini-Game Ringan EA', 'Sudoku & Tic-Tac-Toe (XOX) ringan memori'],
+        games: ['Mini-Game Ringan', 'Sudoku & Tic-Tac-Toe (XOX) ringan memori'],
         users: ['Manajemen Tim & Admin', 'Hirarki Eselon I–IV, penempatan pegawai & hak akses']
       };
 
@@ -2732,6 +2948,8 @@
       if (viewName === 'gallery') renderGalleryView();
       if (viewName === 'dashboard') renderDashboardView();
       if (viewName === 'disposisi') renderDisposisi();
+      if (viewName === 'mytask') renderMyTask();
+      if (viewName === 'kaleidoskop') renderKaleidoskop();
       if (viewName === 'wall') renderWallView();
       if (viewName === 'games') initGamesHub();
       if (viewName === 'users') renderUsersView();
@@ -2764,15 +2982,17 @@
     }
 
     // Server sudah memotong data sesuai hirarki; di sini hanya disaring per halaman Eselon III.
-    function getScopedDisposisi() {
+    /** includeRedacted: sertakan tugas rahasia tersamar (hanya untuk menghitung beban kerja). */
+    function getScopedDisposisi(includeRedacted) {
       if (!currentUser) return [];
+      const base = includeRedacted ? disposisiList : disposisiList.filter(function (d) { return !d._redacted; });
       if (!orgAccess) {
-        if (currentUser.is_admin) return disposisiList;
-        return disposisiList.filter(function (d) { return isInvolvedInTask(d, currentUser.username); });
+        if (currentUser.is_admin) return base;
+        return base.filter(function (d) { return isInvolvedInTask(d, currentUser.username); });
       }
       const scope = activePageScope();
-      if (!scope) return disposisiList;
-      return disposisiList.filter(function (d) {
+      if (!scope) return base;
+      return base.filter(function (d) {
         return scope[taskE3UnitId(d)] || (orgAccess.mode !== 'org' && isInvolvedInTask(d, currentUser.username));
       });
     }
@@ -2930,7 +3150,7 @@
     function resolveGalleryImageUrls(item) {
       const fallbackImg =
         'https://placehold.co/960x540/005FAC/FFFFFF?text=' +
-        encodeURIComponent((item && item.judul) || 'EA Karya');
+        encodeURIComponent((item && item.judul) || 'Karya');
       const primary = (item && (item.image_url || item.image_base64 || item.image_data_url)) || fallbackImg;
       const backup = (item && (item.image_base64 || item.image_data_url)) || fallbackImg;
       return { primary: primary, backup: backup, fallback: fallbackImg };
@@ -2979,7 +3199,7 @@
           '<div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"></div>' +
           '<div class="absolute top-3.5 left-4 right-4 flex items-center justify-between gap-2">' +
             '<span class="px-3 py-1 rounded-full text-[11px] font-bold bg-white/20 text-white backdrop-blur-md border border-white/25">' +
-              escapeHtml(current.kategori || 'Galeri EA') +
+              escapeHtml(current.kategori || 'Galeri') +
             '</span>' +
             '<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-black/50 text-white backdrop-blur">' +
               '❤️ ' + likesCount + ' • 🔍 Klik Zoom' +
@@ -2987,7 +3207,7 @@
           '</div>' +
           '<div class="absolute bottom-4 left-4 right-4 text-white space-y-1">' +
             '<div class="text-[11px] text-sky-200 font-semibold">' +
-              escapeHtml(current.tanggal_momen || '') + ' • Oleh ' + escapeHtml(current.uploaded_by || 'Tim EA') +
+              escapeHtml(current.tanggal_momen || '') + ' • Oleh ' + escapeHtml(current.uploaded_by || 'Tim') +
             '</div>' +
             '<h4 class="text-base sm:text-lg font-extrabold leading-snug line-clamp-1">' + escapeHtml(current.judul) + '</h4>' +
             '<p class="text-xs text-white/85 line-clamp-2 max-w-2xl">' + escapeHtml(current.cerita || '') + '</p>' +
@@ -3101,7 +3321,7 @@
             '</div>' +
             '<div class="p-4 flex-1 flex flex-col justify-between space-y-3">' +
               '<div>' +
-                '<div class="text-[11px] opacity-65">' + escapeHtml(item.tanggal_momen || '') + ' • Oleh ' + escapeHtml(item.uploaded_by || 'Tim EA') + '</div>' +
+                '<div class="text-[11px] opacity-65">' + escapeHtml(item.tanggal_momen || '') + ' • Oleh ' + escapeHtml(item.uploaded_by || 'Tim') + '</div>' +
                 '<h4 class="font-bold text-sm mt-1">' + escapeHtml(item.judul) + '</h4>' +
                 '<p class="text-xs opacity-80 mt-1.5 leading-relaxed">' + escapeHtml(item.cerita) + '</p>' +
               '</div>' +
@@ -3223,7 +3443,7 @@
       if (!banner || !itemsEl || !currentUser) return;
 
       const relevantUndangan = disposisiList.filter(function (d) {
-        if (d.jenis_naskah !== 'Undangan' || d.status === 'Close') return false;
+        if (d._redacted || d.jenis_naskah !== 'Undangan' || d.status === 'Close') return false;
         const pics = Array.isArray(d.pic_usernames) ? d.pic_usernames : [];
         const isAssignedPic = pics.indexOf(currentUser.username) > -1 || d.lead_username === currentUser.username;
         const isSpv = String(currentUser.role || '').toLowerCase().indexOf('spv') > -1;
@@ -3307,7 +3527,7 @@
 
       document.getElementById('zoom-gallery-kat').textContent = item.kategori || 'Galeri';
       document.getElementById('zoom-gallery-title').textContent = item.judul || '-';
-      document.getElementById('zoom-gallery-meta').textContent = (item.tanggal_momen || '') + ' • Oleh ' + (item.uploaded_by || 'Tim EA');
+      document.getElementById('zoom-gallery-meta').textContent = (item.tanggal_momen || '') + ' • Oleh ' + (item.uploaded_by || 'Tim');
       document.getElementById('zoom-gallery-story').textContent = item.cerita || '';
 
       renderZoomGallerySocial(item);
@@ -3327,7 +3547,7 @@
         if (!txt) return false;
         item.comments = Array.isArray(item.comments) ? item.comments : [];
         item.comments.push({
-          author: currentUser ? currentUser.nama_lengkap : 'Anggota EA',
+          author: currentUser ? currentUser.nama_lengkap : 'Anggota',
           text: txt
         });
         inp.value = '';
@@ -3372,14 +3592,14 @@
         }
 
         const judul = document.getElementById('gal-judul').value.trim();
-        const kategori = document.getElementById('gal-kategori').value || galleryCategories[0] || 'Galeri EA';
+        const kategori = document.getElementById('gal-kategori').value || galleryCategories[0] || 'Galeri';
         const tanggal = document.getElementById('gal-tanggal').value || new Date().toISOString().slice(0, 10);
         const cerita = document.getElementById('gal-cerita').value.trim();
         const isSpotlight = Boolean(document.getElementById('gal-spotlight').checked);
 
         const finalImageSrc =
           galleryPhotoBase64 ||
-          ('https://placehold.co/960x540/005FAC/FFFFFF?text=' + encodeURIComponent(judul || 'EA Karya'));
+          ('https://placehold.co/960x540/005FAC/FFFFFF?text=' + encodeURIComponent(judul || 'Karya'));
 
         const newPhoto = {
           photo_id: 'GAL-' + Date.now(),
@@ -3390,7 +3610,7 @@
           image_url: finalImageSrc,
           image_base64: galleryPhotoBase64,
           file_name: galleryPhotoName,
-          uploaded_by: currentUser ? currentUser.nama_lengkap : 'Tim EA',
+          uploaded_by: currentUser ? currentUser.nama_lengkap : 'Tim',
           likes: currentUser ? [currentUser.username] : [],
           comments: [],
           is_spotlight: isSpotlight
@@ -3522,12 +3742,6 @@
     /** Orang yang dianalisis: sesuai halaman aktif dan hak lihat (Ka Tim: timnya; Anggota: dirinya). */
     function getWorkloadUsers() {
       let users = getPageUsers().filter(function (u) { return String(u.status || 'Aktif') === 'Aktif'; });
-      if (orgAccess && orgAccess.mode === 'team') {
-        const team = unitSubtreeIds(orgAccess.root_unit_id);
-        users = users.filter(function (u) { return team[u.unit_id] || u.username === currentUser.username; });
-      } else if (orgAccess && orgAccess.mode === 'self') {
-        users = users.filter(function (u) { return u.username === currentUser.username; });
-      }
       if (workloadTeamFilter !== 'ALL' && unitById(workloadTeamFilter)) {
         const sub = unitSubtreeIds(workloadTeamFilter);
         users = users.filter(function (u) { return sub[u.unit_id]; });
@@ -3590,8 +3804,7 @@
       if (!sel) return;
       const scope = activePageScope();
       let roots;
-      if (orgAccess && orgAccess.mode === 'team') roots = [unitById(orgAccess.root_unit_id)].filter(Boolean);
-      else if (scope) roots = [unitById(activePageUnitId)].filter(Boolean);
+      if (scope) roots = [unitById(activePageUnitId)].filter(Boolean);
       else roots = (orgAccess && orgAccess.page_unit_ids ? orgAccess.page_unit_ids : []).map(unitById).filter(Boolean);
 
       const opts = ['<option value="ALL">Semua unit di halaman ini</option>'];
@@ -3604,13 +3817,22 @@
       sel.innerHTML = opts.join('');
       sel.value = workloadTeamFilter;
       if (sel.value !== workloadTeamFilter) { workloadTeamFilter = 'ALL'; sel.value = 'ALL'; }
-      sel.classList.toggle('hidden', opts.length <= 2 || (orgAccess && orgAccess.mode === 'self'));
+      sel.classList.toggle('hidden', opts.length <= 2 || workloadLevel !== 'person');
     }
 
     function renderWorkloadAnalysis() {
       if (!currentUser) return;
+      renderWorkloadLevelTabs();
       renderWorkloadFilterOptions();
-      const tasks = getScopedDisposisi();
+      const isPerson = workloadLevel === 'person';
+      ['workload-team-cards', 'workload-person-wrap'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', !isPerson);
+      });
+      const unitList = document.getElementById('workload-unit-list');
+      if (unitList) unitList.classList.toggle('hidden', isPerson);
+      if (!isPerson) { renderWorkloadUnits(); return; }
+      const tasks = getScopedDisposisi(true);
       const users = getWorkloadUsers();
       const wl = computeWorkload(users, tasks);
       renderWorkloadTeamCards(users, tasks, wl);
@@ -3796,7 +4018,7 @@
     function openTasksForUser(uname) {
       switchView('disposisi');
       const search = document.getElementById('filter-search');
-      if (search) search.value = uname;
+      if (search) search.value = userDisplayName(uname);
       renderDisposisi();
     }
 
@@ -3871,44 +4093,112 @@
     // =========================================================================
     // 8. VIEW 3: DISPOSISI, KANBAN DRAG & DROP, & UNDANGAN ACTION STRIP
     // =========================================================================
+    // ---------- Helper tugas: peran, proyek, tanggal ----------
+    function taskRole(d) {
+      if (!d || !currentUser) return 'viewer';
+      if (d.my_role) return d.my_role;
+      if (d.created_by === currentUser.username) return 'manager';
+      return isAssigneeOf(d, currentUser.username) ? 'assignee' : 'viewer';
+    }
+    function isAssigneeOf(d, uname) {
+      return (d.pic_usernames || []).indexOf(uname) > -1 || d.lead_username === uname;
+    }
+    function findTask(id) {
+      return disposisiList.find(function (x) { return x.disp_id === id || x.id === id; });
+    }
+    function projectChildren(id) {
+      return disposisiList.filter(function (x) { return x.parent_id && x.parent_id === id && !x._redacted; });
+    }
+    function effectiveProgress(d) {
+      if (d.is_proyek) {
+        const kids = projectChildren(d.disp_id || d.id);
+        if (kids.length) return Math.round(kids.reduce(function (a, k) { return a + Number(k.progress || 0); }, 0) / kids.length);
+      }
+      return Number(d.progress || 0);
+    }
+    function taskStart(d) {
+      return d.tanggal_mulai || String(d.created_at || '').slice(0, 10) || d.tanggal_nd || d.target_selesai || localIsoDate(0);
+    }
+    function taskEnd(d) {
+      const s = taskStart(d);
+      const e = d.target_selesai || s;
+      return e < s ? s : e;
+    }
+    const PRIO_BADGE = { High: 'bg-rose-600 text-white', Medium: 'bg-amber-400 text-slate-900', Low: 'bg-sky-600 text-white' };
+    const ROLE_LABEL = {
+      manager: 'Anda: pemberi tugas / atasan — dapat mengubah semua isian',
+      assignee: 'Anda: PIC — perbarui status, progres, dan laporkan hasil',
+      viewer: 'Anda hanya dapat melihat tugas ini'
+    };
+    function userDisplayName(uname) {
+      const u = allUsers.find(function (x) { return x.username === uname; });
+      return u ? u.nama_lengkap : uname;
+    }
+    function teamUnitsForFilter() {
+      const scope = activePageScope();
+      return orgUnits.filter(function (u) { return u.eselon === 4 && (!scope || scope[u.id]); })
+        .sort(function (a, b) { return String(a.nama_unit).localeCompare(String(b.nama_unit)); });
+    }
+    function taskInUnit(d, unitId) {
+      const sub = unitSubtreeIds(unitId);
+      return [d.lead_username].concat(d.pic_usernames || []).some(function (p) {
+        const u = allUsers.find(function (x) { return x.username === p; });
+        return u && sub[u.unit_id];
+      });
+    }
+    function renderTeamFilterOptions() {
+      const sel = document.getElementById('filter-team');
+      if (!sel) return;
+      const cur = sel.value || 'ALL';
+      const teams = teamUnitsForFilter();
+      sel.innerHTML = '<option value="ALL">Semua tim</option>' + teams.map(function (u) {
+        return '<option value="' + escapeHtml(u.id) + '">' + escapeHtml(u.nama_unit) + '</option>';
+      }).join('');
+      sel.value = cur;
+      if (sel.value !== cur) sel.value = 'ALL';
+      sel.classList.toggle('hidden', teams.length === 0);
+    }
+
     function setDisposisiViewMode(mode) {
       disposisiViewMode = mode;
-      const kContainer = document.getElementById('kanban-container');
-      const lContainer = document.getElementById('list-container');
-      const btnK = document.getElementById('btn-mode-kanban');
-      const btnL = document.getElementById('btn-mode-list');
-
-      if (mode === 'kanban') {
-        if (kContainer) kContainer.classList.remove('hidden');
-        if (lContainer) lContainer.classList.add('hidden');
-        if (btnK) btnK.className = 'px-3.5 py-2 rounded-xl brand-gradient text-white text-xs font-semibold transition';
-        if (btnL) btnL.className = 'px-3.5 py-2 rounded-xl app-subtle border text-xs font-semibold transition';
-      } else {
-        if (kContainer) kContainer.classList.add('hidden');
-        if (lContainer) lContainer.classList.remove('hidden');
-        if (btnL) btnL.className = 'px-3.5 py-2 rounded-xl brand-gradient text-white text-xs font-semibold transition';
-        if (btnK) btnK.className = 'px-3.5 py-2 rounded-xl app-subtle border text-xs font-semibold transition';
-      }
+      const boxes = { kanban: 'kanban-container', list: 'list-container', calendar: 'calendar-container', gantt: 'gantt-container' };
+      Object.keys(boxes).forEach(function (k) {
+        const el = document.getElementById(boxes[k]);
+        if (el) el.classList.toggle('hidden', k !== mode);
+        if (el && k === 'list') el.classList.toggle('grid', k === mode);
+        const btn = document.getElementById('btn-mode-' + k);
+        if (btn) btn.className = 'px-3.5 py-2 rounded-xl text-xs font-semibold transition ' + (k === mode ? 'brand-gradient text-white' : 'app-subtle border');
+      });
       renderDisposisi();
     }
 
-    function renderDisposisi() {
+    function getFilteredDisposisi() {
       const q = String((document.getElementById('filter-search') || {}).value || '').toLowerCase();
       const jenisFilter = (document.getElementById('filter-jenis') || {}).value || 'ALL';
       const scopeFilter = (document.getElementById('filter-scope') || {}).value || 'ALL';
-
-      let items = getScopedDisposisi().filter(function (d) {
+      const teamFilter = (document.getElementById('filter-team') || {}).value || 'ALL';
+      const me = currentUser ? currentUser.username : '';
+      return getScopedDisposisi().filter(function (d) {
         if (jenisFilter !== 'ALL' && d.jenis_naskah !== jenisFilter) return false;
-        if (scopeFilter === 'MINE' && currentUser) {
-          const pics = d.pic_usernames || [];
-          if (pics.indexOf(currentUser.username) === -1 && d.lead_username !== currentUser.username) return false;
-        }
+        if (scopeFilter === 'MINE' && !isAssigneeOf(d, me)) return false;
+        if (scopeFilter === 'GIVEN' && d.created_by !== me) return false;
+        if (scopeFilter === 'PROJECT' && !(d.is_proyek || d.parent_id)) return false;
+        if (scopeFilter === 'RAHASIA' && !d.is_rahasia) return false;
+        if (teamFilter !== 'ALL' && !taskInUnit(d, teamFilter)) return false;
         if (q) {
-          const hay = [d.nomor_nd, d.perihal, d.pengirim, d.tujuan, (d.pic_usernames || []).join(' '), (d.tags || []).join(' ')].join(' ').toLowerCase();
+          const names = (d.pic_usernames || []).map(userDisplayName).join(' ');
+          const hay = [d.nomor_nd, d.perihal, d.pengirim, d.tujuan, (d.pic_usernames || []).join(' '), names, (d.tags || []).join(' ')].join(' ').toLowerCase();
           if (hay.indexOf(q) === -1) return false;
         }
         return true;
       });
+    }
+
+    function renderDisposisi() {
+      renderTeamFilterOptions();
+      const items = getFilteredDisposisi();
+      if (disposisiViewMode === 'calendar') { renderCalendarView(items); return; }
+      if (disposisiViewMode === 'gantt') { renderGanttView(items); return; }
 
       const cols = {
         'Not Started': document.getElementById('col-not-started'),
@@ -3917,19 +4207,12 @@
         'Close': document.getElementById('col-close')
       };
       const counts = { 'Not Started': 0, 'In Progress': 0, 'Done': 0, 'Close': 0 };
-
-      Object.keys(cols).forEach(function (k) {
-        if (cols[k]) cols[k].innerHTML = '';
-      });
-
+      Object.keys(cols).forEach(function (k) { if (cols[k]) cols[k].innerHTML = ''; });
       items.forEach(function (d) {
         const st = cols[d.status] ? d.status : 'Not Started';
         counts[st]++;
-        if (cols[st]) {
-          cols[st].insertAdjacentHTML('beforeend', buildTaskCardHtml(d, true));
-        }
+        if (cols[st]) cols[st].insertAdjacentHTML('beforeend', buildTaskCardHtml(d, true));
       });
-
       document.getElementById('count-not-started').textContent = counts['Not Started'];
       document.getElementById('count-in-progress').textContent = counts['In Progress'];
       document.getElementById('count-done').textContent = counts['Done'];
@@ -3945,15 +4228,13 @@
 
     function buildTaskCardHtml(d, isKanban) {
       const isUnd = d.jenis_naskah === 'Undangan';
-      const badgeClass = isUnd
-        ? 'bg-sky-600 text-white'
-        : (d.jenis_naskah === 'Non-ND' ? 'bg-teal-600 text-white' : 'brand-badge');
-
+      const badgeClass = isUnd ? 'bg-sky-600 text-white' : (d.jenis_naskah === 'Non-ND' ? 'bg-teal-600 text-white' : 'brand-badge');
+      const role = taskRole(d);
       const picBadges = (d.pic_usernames || []).map(function (u) {
         const isLead = u === d.lead_username;
         return '<span class="px-2 py-0.5 rounded-lg text-[10px] font-semibold ' +
           (isLead ? 'bg-amber-400 text-slate-900 font-bold' : 'app-subtle border') + '">' +
-          (isLead ? '★ ' : '') + escapeHtml(u) + '</span>';
+          (isLead ? '★ ' : '') + escapeHtml(userDisplayName(u)) + '</span>';
       }).join('');
 
       const undanganStrip = isUnd ? (
@@ -3969,27 +4250,40 @@
         '</div>'
       ) : '';
 
+      const kids = d.is_proyek ? projectChildren(d.disp_id) : [];
+      const parent = d.parent_id ? findTask(d.parent_id) : null;
+      const prog = effectiveProgress(d);
       const nextStatusMap = { 'Not Started': 'In Progress', 'In Progress': 'Done', 'Done': 'Close' };
-      const nextSt = nextStatusMap[d.status];
+      let nextSt = nextStatusMap[d.status];
+      if (role === 'viewer' || (role === 'assignee' && nextSt === 'Close')) nextSt = null;
+      const today = localIsoDate(0);
+      const overdue = d.target_selesai && d.target_selesai < today && (d.status === 'Not Started' || d.status === 'In Progress');
+      const canDrag = isKanban && role !== 'viewer';
 
       return (
-        '<div draggable="' + isKanban + '" ondragstart="handleDragStart(event, \'' + escapeHtml(d.disp_id) + '\')" ondragend="handleDragEnd(event)" ' +
+        '<div draggable="' + canDrag + '" ondragstart="handleDragStart(event, \'' + escapeHtml(d.disp_id) + '\')" ondragend="handleDragEnd(event)" ' +
           'onclick="openDetailModal(\'' + escapeHtml(d.disp_id) + '\')" ' +
-          'class="kanban-card app-surface border rounded-2xl p-3.5 shadow-sm hover:shadow-md space-y-2.5">' +
+          'class="kanban-card app-surface border rounded-2xl p-3.5 shadow-sm hover:shadow-md space-y-2.5' + (d.prioritas === 'High' ? ' border-l-4 border-l-rose-500' : '') + '">' +
           '<div class="flex items-center justify-between gap-2">' +
-            '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ' + badgeClass + '">' + escapeHtml(d.jenis_naskah) + '</span>' +
-            '<span class="text-[10px] font-bold opacity-70 truncate">' + escapeHtml(d.nomor_nd) + '</span>' +
+            '<div class="flex flex-wrap items-center gap-1">' +
+              '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ' + badgeClass + '">' + escapeHtml(d.jenis_naskah) + '</span>' +
+              (d.is_proyek ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-600 text-white">📁 Proyek' + (kids.length ? ' • ' + kids.length : '') + '</span>' : '') +
+              (d.is_rahasia ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-white" title="Rahasia">🔒</span>' : '') +
+              (d.prioritas === 'High' ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">High</span>' : '') +
+            '</div>' +
+            '<span class="text-[10px] font-bold opacity-70 truncate">' + escapeHtml(d.nomor_nd || '') + '</span>' +
           '</div>' +
+          (parent ? '<div class="text-[10px] font-semibold text-violet-600 truncate">↳ ' + escapeHtml(parent.perihal) + '</div>' : '') +
           '<h4 class="font-bold text-xs leading-snug line-clamp-2">' + escapeHtml(d.perihal) + '</h4>' +
           undanganStrip +
           '<div class="flex flex-wrap gap-1">' + picBadges + '</div>' +
           '<div class="space-y-1">' +
             '<div class="flex justify-between text-[10px] font-semibold opacity-75">' +
-              '<span>Target: ' + escapeHtml(d.target_selesai || '-') + '</span>' +
-              '<span>' + Number(d.progress || 0) + '%</span>' +
+              '<span class="' + (overdue ? 'text-rose-600 font-bold' : '') + '">' + escapeHtml(taskStart(d).slice(5)) + ' → ' + escapeHtml(d.target_selesai || '-') + (overdue ? ' • lewat' : '') + '</span>' +
+              '<span>' + prog + '%' + ((d.hasil || []).length ? ' • 📎' + d.hasil.length : '') + '</span>' +
             '</div>' +
             '<div class="w-full h-1.5 rounded-full app-subtle overflow-hidden">' +
-              '<div class="h-full brand-gradient rounded-full" style="width:' + Number(d.progress || 0) + '%"></div>' +
+              '<div class="h-full brand-gradient rounded-full" style="width:' + prog + '%"></div>' +
             '</div>' +
           '</div>' +
           (nextSt ? (
@@ -4027,58 +4321,100 @@
       draggedDispId = null;
     }
 
-    function moveTaskStatus(dispId, newStatus) {
-      const task = disposisiList.find(function (d) { return d.disp_id === dispId; });
-      if (!task || task.status === newStatus) return;
-
-      showLoading('Memperbarui status ke ' + newStatus + '...');
-      const progMap = { 'Not Started': 0, 'In Progress': Math.max(task.progress || 25, 25), 'Done': 90, 'Close': 100 };
-      task.status = newStatus;
-      task.progress = progMap[newStatus] !== undefined ? progMap[newStatus] : task.progress;
-
-      const actor = currentUser ? currentUser.nama_lengkap : 'Anggota EA';
-      const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
-      task.riwayat_disposisi = task.riwayat_disposisi || [];
-      task.riwayat_disposisi.push({
-        timestamp: nowStr,
-        actor: actor,
-        action: 'Memindahkan status ke ' + newStatus + ' (' + task.progress + '%)'
+    /** Simpan ke server; bila ditolak, tampilkan alasannya lalu muat ulang data asli. */
+    function sendTaskUpdate(payload, okMsg) {
+      callGasMethod('updateDisposisi', [payload], function (res) {
+        if (res && res.success === false) showStatusPopup(false, 'Tidak Tersimpan', res.message || 'Perubahan ditolak.');
+        else if (okMsg) showToast(okMsg);
+        syncFromBackend(false);
+      }, function (err) {
+        showStatusPopup(false, 'Tidak Tersimpan', (err && err.message) || String(err));
+        syncFromBackend(false);
       });
+    }
 
-      if (newStatus === 'Done') {
-        // Hanya atasan dalam rantai Eselon IV–III para PIC (bukan broadcast ke semua unit).
-        getTaskSupervisors(task).forEach(function (head) {
-          pushNotification(head, actor, 'Tugas Siap Review (Done)', task.nomor_nd + ' - ' + task.perihal, 'disposisi', task.disp_id);
-        });
+    function moveTaskStatus(dispId, newStatus) {
+      const task = findTask(dispId);
+      if (!task || task.status === newStatus) return;
+      const role = taskRole(task);
+      if (role === 'viewer') { showToast('Anda hanya dapat melihat tugas ini.'); return; }
+      if (role === 'assignee' && (newStatus === 'Close' || task.status === 'Close')) {
+        showToast('Close hanya oleh pemberi tugas atau atasan.');
+        return;
       }
-
+      const progMap = { 'Not Started': 0, 'In Progress': Math.max(task.progress || 25, 25), 'Done': Math.max(task.progress || 90, 90), 'Close': 100 };
+      task.status = newStatus;
+      task.progress = progMap[newStatus];
       renderDisposisi();
-      hideLoading();
-      showToast('Status diperbarui menjadi ' + newStatus);
-      callGasMethod('updateDisposisi', [task]);
+      rerenderTaskViews();
+      sendTaskUpdate({ id: task.disp_id, status: newStatus, progress: task.progress }, 'Status diperbarui menjadi ' + newStatus);
+    }
+
+    /** Render ulang tampilan yang memakai data tugas (My Task) bila sedang dibuka. */
+    function rerenderTaskViews() {
+      const mt = document.getElementById('view-mytask');
+      if (mt && !mt.classList.contains('hidden')) renderMyTask();
     }
 
     // =========================================================================
-    // 9. MODAL DETAIL 3 TAB
+    // 9. MODAL DETAIL TUGAS (5 TAB, HAK SESUAI PERAN)
     // =========================================================================
     function openDetailModal(dispId) {
-      const d = disposisiList.find(function (item) { return item.disp_id === dispId; });
+      const d = findTask(dispId);
       if (!d) return;
-      currentDetailId = dispId;
+      if (d._redacted) { showToast('Tugas rahasia: hanya pemberi tugas dan PIC yang dapat membuka.'); return; }
+      currentDetailId = d.disp_id;
       currentDetailPics = Array.isArray(d.pic_usernames) ? d.pic_usernames.slice() : [];
       currentDetailLead = d.lead_username || '';
       currentDetailRating = Number(d.rating || 0);
+      const role = taskRole(d);
+      const isMgr = role === 'manager';
+      const me = currentUser ? currentUser.username : '';
+      const selfOnly = currentDetailPics.length === 1 && currentDetailPics[0] === me;
 
       document.getElementById('det-badge-jenis').textContent = d.jenis_naskah || 'Nota Dinas';
-      document.getElementById('det-nomor').textContent = d.nomor_nd || '-';
+      const pb = document.getElementById('det-badge-prio');
+      pb.textContent = d.prioritas || 'Medium';
+      pb.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold ' + (PRIO_BADGE[d.prioritas] || PRIO_BADGE.Medium);
+      document.getElementById('det-badge-rahasia').classList.toggle('hidden', !d.is_rahasia);
+      document.getElementById('det-badge-proyek').classList.toggle('hidden', !d.is_proyek);
+      document.getElementById('det-nomor').textContent = d.nomor_nd || '';
       document.getElementById('det-perihal').textContent = d.perihal || '-';
+      const parent = d.parent_id ? findTask(d.parent_id) : null;
+      const pl = document.getElementById('det-parent-link');
+      pl.classList.toggle('hidden', !parent);
+      if (parent) {
+        pl.textContent = '↳ Sub-tugas dari proyek: ' + parent.perihal;
+        pl.onclick = function () { openDetailModal(parent.disp_id); };
+      }
+      document.getElementById('det-role-hint').textContent = ROLE_LABEL[role];
 
-      document.getElementById('det-status').value = d.status || 'Not Started';
-      document.getElementById('det-progress').value = Number(d.progress || 0);
-      document.getElementById('det-progress-val').textContent = Number(d.progress || 0);
+      const stSel = document.getElementById('det-status');
+      stSel.value = d.status || 'Not Started';
+      Array.prototype.forEach.call(stSel.options, function (o) { o.disabled = !isMgr && o.value === 'Close' && d.status !== 'Close'; });
+      stSel.disabled = role === 'viewer' || (!isMgr && d.status === 'Close');
+      document.getElementById('det-prioritas').value = d.prioritas || 'Medium';
+      document.getElementById('det-prioritas').disabled = !isMgr;
+      document.getElementById('det-mulai').value = taskStart(d);
+      document.getElementById('det-mulai').disabled = !isMgr;
       document.getElementById('det-target').value = d.target_selesai || '';
-      document.getElementById('det-catatan').value = d.catatan_disposisi || d.catatan || '';
+      document.getElementById('det-target').disabled = !isMgr;
+      const prog = document.getElementById('det-progress');
+      prog.value = Number(d.progress || 0);
+      prog.disabled = role === 'viewer' || (!isMgr && d.status === 'Close');
+      document.getElementById('det-progress-val').textContent = Number(d.progress || 0);
+      const kids = d.is_proyek ? projectChildren(d.disp_id) : [];
+      document.getElementById('det-progress-note').textContent = kids.length ? ' • rata-rata sub-tugas ' + effectiveProgress(d) + '%' : '';
+
+      const cat = document.getElementById('det-catatan');
+      cat.value = d.catatan_disposisi || d.catatan || '';
+      cat.readOnly = !isMgr;
+      cat.classList.toggle('opacity-70', !isMgr);
+      document.getElementById('det-catatan-hint').classList.toggle('hidden', isMgr);
       document.getElementById('det-feedback').value = d.feedback || '';
+      const canRate = isMgr && !selfOnly && !isAssigneeOf(d, me);
+      document.getElementById('det-rating-box').classList.toggle('hidden', !canRate && !Number(d.rating || 0));
+      document.getElementById('det-feedback').readOnly = !canRate;
 
       renderDetailPicChips();
       renderDetailStars();
@@ -4086,7 +4422,7 @@
       document.getElementById('det-pengirim').textContent = d.pengirim || '-';
       document.getElementById('det-tujuan').textContent = d.tujuan || '-';
       document.getElementById('det-tanggal').textContent = d.tanggal_nd || '-';
-      document.getElementById('det-disp-dari').textContent = d.disposisi_dari || '-';
+      document.getElementById('det-disp-dari').textContent = d.disposisi_dari || userDisplayName(d.created_by) || '-';
       document.getElementById('det-isi').textContent = d.isi_nd || '-';
 
       const undSec = document.getElementById('det-undangan-section');
@@ -4118,31 +4454,90 @@
       }
 
       const histEl = document.getElementById('det-history-list');
-      const hist = Array.isArray(d.riwayat_disposisi) ? d.riwayat_disposisi : [];
+      const hist = Array.isArray(d.riwayat_disposisi) ? d.riwayat_disposisi.slice().reverse() : [];
       histEl.innerHTML = hist.length > 0
         ? hist.map(function (h) {
             return '<div class="p-3 rounded-xl app-subtle border"><div class="font-bold text-sky-600">' + escapeHtml(h.actor) + ' • <span class="opacity-70 font-normal">' + escapeHtml(h.timestamp) + '</span></div><div class="mt-0.5">' + escapeHtml(h.action) + '</div></div>';
           }).join('')
         : '<div class="opacity-70">Belum ada riwayat perubahan tercatat.</div>';
 
-      const delBtn = document.getElementById('det-delete-btn');
-      if (delBtn) delBtn.classList.toggle('hidden', !(currentUser && (canManageUsers() || d.created_by === currentUser.username)));
+      document.getElementById('det-progress-form').classList.toggle('hidden', role === 'viewer' || (!isMgr && d.status === 'Close'));
+      document.getElementById('prg-text').value = '';
+      document.getElementById('prg-file').value = '';
+      const prgP = document.getElementById('prg-progress');
+      prgP.value = Number(d.progress || 0);
+      prgP.dataset.touched = '';
+      document.getElementById('prg-progress-val').textContent = 'tetap ' + Number(d.progress || 0) + '%';
+      renderDetailProgressTab(d);
+      renderDetailSubtasks(d);
+
+      document.getElementById('det-tab-btn-3').classList.toggle('hidden', !d.is_proyek);
+      document.getElementById('det-delete-btn').classList.toggle('hidden', !isMgr);
+      document.getElementById('det-save-btn').classList.toggle('hidden', role === 'viewer');
 
       switchDetailTab(1);
       openModal('modal-detail');
     }
 
     function switchDetailTab(num) {
-      [1, 2, 3].forEach(function (i) {
+      [1, 2, 3, 4, 5].forEach(function (i) {
         const pane = document.getElementById('det-tab-' + i);
         const btn = document.getElementById('det-tab-btn-' + i);
         if (pane) pane.classList.toggle('hidden', i !== num);
         if (btn) {
-          btn.className = (i === num)
-            ? 'det-tab-btn px-3.5 py-2 rounded-t-xl text-xs font-bold border-b-2 border-sky-600 text-sky-600'
-            : 'det-tab-btn px-3.5 py-2 rounded-t-xl text-xs font-semibold opacity-70';
+          const hidden = btn.classList.contains('hidden');
+          btn.className = 'det-tab-btn px-3 py-2 rounded-t-xl text-xs whitespace-nowrap ' +
+            (i === num ? 'font-bold border-b-2 border-sky-600 text-sky-600' : 'font-semibold opacity-70') + (hidden ? ' hidden' : '');
         }
       });
+    }
+
+    function renderDetailProgressTab(d) {
+      const me = currentUser ? currentUser.username : '';
+      const role = taskRole(d);
+      const hasil = Array.isArray(d.hasil) ? d.hasil : [];
+      const hBox = document.getElementById('det-hasil-list');
+      hBox.innerHTML = hasil.length ? hasil.slice().reverse().map(function (h) {
+        const isImg = /^image\//.test(h.type || '') || /\.(png|jpe?g|webp|gif)$/i.test(h.url || '');
+        const canDel = h.by === me || role === 'manager';
+        return '<div class="rounded-2xl border app-subtle overflow-hidden flex flex-col">' +
+          (isImg
+            ? '<a href="' + escapeHtml(h.url) + '" target="_blank" rel="noopener noreferrer" class="block aspect-video bg-black/5"><img src="' + escapeHtml(h.url) + '" alt="' + escapeHtml(h.name) + '" class="w-full h-full object-cover" loading="lazy" /></a>'
+            : '<a href="' + escapeHtml(h.url) + '" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center aspect-video text-3xl bg-black/5">📄</a>') +
+          '<div class="p-2 space-y-0.5">' +
+            '<a href="' + escapeHtml(h.url) + '" target="_blank" rel="noopener noreferrer" class="font-semibold block truncate hover:underline">' + escapeHtml(h.name) + '</a>' +
+            '<div class="text-[10px] opacity-65 truncate">' + escapeHtml(h.name_by || h.by) + ' • ' + escapeHtml(String(h.at || '').slice(0, 10)) + '</div>' +
+            (canDel ? '<button type="button" onclick="removeTaskResultUi(\'' + escapeHtml(d.disp_id) + '\', \'' + escapeHtml(h.id) + '\')" class="text-[10px] font-bold text-rose-600 hover:underline">Hapus</button>' : '') +
+          '</div></div>';
+      }).join('') : '<div class="col-span-full opacity-65">Belum ada file atau gambar hasil pekerjaan.</div>';
+
+      const log = Array.isArray(d.progres_log) ? d.progres_log.slice().reverse() : [];
+      document.getElementById('det-progress-log').innerHTML = log.length ? log.map(function (e) {
+        return '<div class="p-3 rounded-xl app-subtle border">' +
+          '<div class="flex justify-between gap-2"><span class="font-bold text-sky-600">' + escapeHtml(e.name || e.by) + '</span>' +
+          '<span class="opacity-60">' + escapeHtml(String(e.at || '').slice(0, 16).replace('T', ' ')) + (e.progress !== undefined ? ' • ' + e.progress + '%' : '') + '</span></div>' +
+          (e.text ? '<div class="mt-1 whitespace-pre-line">' + escapeHtml(e.text) + '</div>' : '') +
+          (e.file_id ? '<div class="mt-1 text-[10px] opacity-70">📎 melampirkan hasil</div>' : '') +
+        '</div>';
+      }).join('') : '<div class="opacity-65">Belum ada laporan progres.</div>';
+    }
+
+    function renderDetailSubtasks(d) {
+      const kids = projectChildren(d.disp_id);
+      const role = taskRole(d);
+      document.getElementById('det-add-sub-btn').classList.toggle('hidden', role === 'viewer' || !!d.parent_id);
+      const done = kids.filter(function (k) { return k.status === 'Done' || k.status === 'Close'; }).length;
+      document.getElementById('det-sub-summary').textContent = kids.length
+        ? kids.length + ' sub-tugas • ' + done + ' selesai • progres proyek ' + effectiveProgress(d) + '%'
+        : 'Belum ada sub-tugas. Pecah proyek ini menjadi pekerjaan yang lebih kecil.';
+      document.getElementById('det-sub-list').innerHTML = kids.sort(function (a, b) { return taskStart(a).localeCompare(taskStart(b)); }).map(function (k) {
+        return '<button type="button" onclick="openDetailModal(\'' + escapeHtml(k.disp_id) + '\')" class="w-full text-left p-3 rounded-xl app-subtle border hover:shadow transition space-y-1.5">' +
+          '<div class="flex items-center justify-between gap-2"><span class="font-bold truncate">' + escapeHtml(k.perihal) + '</span>' +
+          '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ' + (PRIO_BADGE[k.prioritas] || PRIO_BADGE.Medium) + '">' + escapeHtml(k.status) + '</span></div>' +
+          '<div class="flex justify-between text-[10px] opacity-75"><span>' + escapeHtml((k.pic_usernames || []).map(userDisplayName).join(', ')) + '</span><span>' + escapeHtml(taskStart(k)) + ' → ' + escapeHtml(k.target_selesai || '-') + ' • ' + Number(k.progress || 0) + '%</span></div>' +
+          '<div class="w-full h-1.5 rounded-full app-surface overflow-hidden"><div class="h-full bg-violet-600 rounded-full" style="width:' + Number(k.progress || 0) + '%"></div></div>' +
+        '</button>';
+      }).join('');
     }
 
     function syncProgressFromStatus() {
@@ -4157,9 +4552,17 @@
     function renderDetailPicChips() {
       const box = document.getElementById('det-pic-list');
       const leadInfo = document.getElementById('det-lead-info');
-      if (leadInfo) leadInfo.textContent = currentDetailLead ? 'Lead: ' + currentDetailLead : 'Lead: Belum dipilih';
+      if (leadInfo) leadInfo.textContent = currentDetailLead ? 'Lead: ' + userDisplayName(currentDetailLead) : 'Lead: Belum dipilih';
       if (!box) return;
-
+      const d = findTask(currentDetailId);
+      const isMgr = d && taskRole(d) === 'manager';
+      if (!isMgr) {
+        box.innerHTML = currentDetailPics.map(function (u) {
+          const isLead = currentDetailLead === u;
+          return '<span class="px-2.5 py-1 rounded-xl text-xs font-semibold ' + (isLead ? 'bg-amber-400 text-slate-900' : 'bg-sky-600 text-white') + '">' + (isLead ? '★ ' : '') + escapeHtml(userDisplayName(u)) + '</span>';
+        }).join('');
+        return;
+      }
       box.innerHTML = getPicCandidates(currentDetailPics.concat(currentDetailLead ? [currentDetailLead] : [])).map(function (u) {
         const selected = currentDetailPics.indexOf(u.username) > -1;
         const isLead = currentDetailLead === u.username;
@@ -4178,6 +4581,7 @@
         currentDetailPics.push(uname);
         if (!currentDetailLead) currentDetailLead = uname;
       } else {
+        if (currentDetailPics.length === 1) { showToast('Tugas harus memiliki minimal 1 PIC.'); return; }
         currentDetailPics.splice(idx, 1);
         if (currentDetailLead === uname) currentDetailLead = currentDetailPics[0] || '';
       }
@@ -4199,57 +4603,120 @@
     }
 
     function setDetailRating(n) {
+      if (document.getElementById('det-feedback').readOnly) return;
       currentDetailRating = n;
       renderDetailStars();
     }
 
     function saveDetailChanges() {
-      const d = disposisiList.find(function (item) { return item.disp_id === currentDetailId; });
+      const d = findTask(currentDetailId);
       if (!d) return;
-
-      showLoading('Menyimpan perubahan disposisi...');
-      try {
-        d.status = document.getElementById('det-status').value;
-        d.progress = Number(document.getElementById('det-progress').value || 0);
-        d.target_selesai = document.getElementById('det-target').value;
-        d.catatan_disposisi = document.getElementById('det-catatan').value;
-        d.catatan = d.catatan_disposisi;
-        d.rating = currentDetailRating;
-        d.feedback = document.getElementById('det-feedback').value;
-        d.pic_usernames = currentDetailPics.slice();
-        d.lead_username = currentDetailLead;
-
-        const actor = currentUser ? currentUser.nama_lengkap : 'Anggota EA';
-        const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
-        d.riwayat_disposisi = d.riwayat_disposisi || [];
-        d.riwayat_disposisi.push({
-          timestamp: nowStr,
-          actor: actor,
-          action: 'Memperbarui tindak lanjut (' + d.status + ' - ' + d.progress + '%)'
+      const role = taskRole(d);
+      if (role === 'viewer') return;
+      const payload = {
+        id: d.disp_id,
+        status: document.getElementById('det-status').value,
+        progress: Number(document.getElementById('det-progress').value || 0)
+      };
+      if (role === 'manager') {
+        const mulai = document.getElementById('det-mulai').value;
+        const target = document.getElementById('det-target').value;
+        if (mulai && target && target < mulai) { showStatusPopup(false, 'Tanggal Tidak Valid', 'Target selesai tidak boleh sebelum tanggal mulai.'); return; }
+        Object.assign(payload, {
+          prioritas: document.getElementById('det-prioritas').value,
+          tanggal_mulai: mulai, target_selesai: target,
+          catatan_disposisi: document.getElementById('det-catatan').value,
+          pic_usernames: currentDetailPics.slice(), lead_username: currentDetailLead
         });
-
-        closeModal('modal-detail');
-        renderDisposisi();
-        renderHallOfFame();
-        hideLoading();
-        showStatusPopup(true, 'Perubahan Disimpan', 'Data disposisi dan rating telah diperbarui.');
-        // Sinkron ulang agar rekap Hall of Fame (dihitung server) langsung memuat rating terbaru.
-        callGasMethod('updateDisposisi', [d], function () { syncFromBackend(false); });
-      } catch (err) {
-        hideLoading();
-        showStatusPopup(false, 'Gagal Menyimpan', err.message);
+        if (!document.getElementById('det-feedback').readOnly) {
+          payload.rating = currentDetailRating;
+          payload.feedback = document.getElementById('det-feedback').value;
+        }
       }
+      Object.keys(payload).forEach(function (k) {
+        if (k === 'rating') d.rating = d.rating_bintang = payload[k];
+        else if (k !== 'id') d[k] = payload[k];
+      });
+      closeModal('modal-detail');
+      renderDisposisi();
+      rerenderTaskViews();
+      sendTaskUpdate(payload, 'Perubahan tugas disimpan.');
+    }
+
+    async function submitTaskProgress(event) {
+      event.preventDefault();
+      const d = findTask(currentDetailId);
+      if (!d) return false;
+      const text = document.getElementById('prg-text').value.trim();
+      const fileEl = document.getElementById('prg-file');
+      const file = fileEl.files && fileEl.files[0];
+      if (!text && !file) { showStatusPopup(false, 'Belum Ada Isi', 'Tuliskan catatan progres atau pilih file hasil.'); return false; }
+      if (file && file.size > 8 * 1024 * 1024) { showStatusPopup(false, 'File Terlalu Besar', 'Ukuran file maksimal 8 MB.'); return false; }
+      const payload = { id: d.disp_id, text: text };
+      const prg = document.getElementById('prg-progress');
+      if (prg.dataset.touched) payload.progress = Number(prg.value);
+      showLoading(file ? 'Mengunggah hasil pekerjaan...' : 'Mengirim progres...');
+      try {
+        if (file) {
+          payload.file_base64 = (/^image\/(jpeg|png|webp)$/.test(file.type) && file.size > 1.5 * 1024 * 1024)
+            ? await compressImageFilePromise(file)
+            : await readFileAsDataUrl(file);
+          payload.file_name = file.name;
+          payload.file_type = file.type;
+        }
+      } catch (e) {
+        hideLoading();
+        showStatusPopup(false, 'Gagal Membaca File', (e && e.message) || String(e));
+        return false;
+      }
+      callGasMethod('addTaskProgress', [payload], function (res) {
+        hideLoading();
+        if (!res || !res.success) { showStatusPopup(false, 'Gagal', (res && res.message) || 'Progres tidak tersimpan.'); return; }
+        showToast('Progres terkirim ke pemberi tugas.');
+        document.getElementById('prg-text').value = '';
+        fileEl.value = '';
+        refreshOpenDetailAfterSync = true;
+        syncFromBackend(false);
+      }, function (err) {
+        hideLoading();
+        showStatusPopup(false, 'Gagal', (err && err.message) || String(err));
+      });
+      return false;
+    }
+
+    function removeTaskResultUi(taskId, resultId) {
+      if (!confirm('Hapus lampiran hasil ini?')) return;
+      const d = findTask(taskId);
+      if (d) {
+        d.hasil = (d.hasil || []).filter(function (h) { return h.id !== resultId; });
+        renderDetailProgressTab(d);
+      }
+      callGasMethod('removeTaskResult', [taskId, resultId], function () { syncFromBackend(false); }, function (err) {
+        showStatusPopup(false, 'Gagal Menghapus', (err && err.message) || String(err));
+        syncFromBackend(false);
+      });
     }
 
     function handleDeleteDisposisi() {
       if (!currentDetailId) return;
+      const d = findTask(currentDetailId);
+      const kids = d ? projectChildren(d.disp_id).length : 0;
+      if (!confirm('Hapus tugas ini?' + (kids ? ' ' + kids + ' sub-tugas akan tetap ada sebagai tugas mandiri.' : ''))) return;
       const targetId = currentDetailId;
-      disposisiList = disposisiList.filter(function (d) { return d.disp_id !== targetId; });
+      disposisiList = disposisiList.filter(function (x) { return x.disp_id !== targetId; });
+      disposisiList.forEach(function (x) { if (x.parent_id === targetId) x.parent_id = ''; });
       closeModal('modal-detail');
       renderDisposisi();
+      rerenderTaskViews();
       renderHallOfFame();
-      showToast('Tugas telah dihapus.');
-      callGasMethod('deleteDisposisi', [targetId]);
+      callGasMethod('deleteDisposisi', [targetId], function (res) {
+        if (res && res.success === false) showStatusPopup(false, 'Tidak Dihapus', res.message || '');
+        else showToast('Tugas telah dihapus.');
+        syncFromBackend(false);
+      }, function (err) {
+        showStatusPopup(false, 'Tidak Dihapus', (err && err.message) || String(err));
+        syncFromBackend(false);
+      });
     }
 
     function copyCurrentMeetingLink() {
@@ -4777,7 +5244,7 @@
     function handleSaveNaskahDinas(event) {
       event.preventDefault();
       if (ndSelectedPics.length === 0) {
-        showStatusPopup(false, 'PIC Belum Dipilih', 'Pilih minimal 1 PIC Tim EA sebelum menyimpan disposisi.');
+        showStatusPopup(false, 'PIC Belum Dipilih', 'Pilih minimal 1 PIC sebelum menyimpan disposisi.');
         return false;
       }
 
@@ -4842,25 +5309,16 @@
           catatan: catatanDisp,
           rating: 0,
           feedback: '',
+          is_rahasia: !!(document.getElementById('nd-rahasia') || {}).checked,
+          tanggal_mulai: localIsoDate(0),
+          hasil: [], progres_log: [], my_role: 'manager',
           riwayat_disposisi: [
             { timestamp: nowStr, actor: actor, action: 'Merekam ' + jenis + ' & mendisposisikan ke ' + ndSelectedPics.join(', ') }
           ]
         };
 
+        // Notifikasi PIC (termasuk popup prioritas tinggi) & reminder rapat dibuat oleh server.
         disposisiList.unshift(newRecord);
-        ndSelectedPics.forEach(function (pic) {
-          pushNotification(pic, actor, 'Disposisi Baru: ' + jenis, nomor + ' - ' + perihal, 'disposisi', newRecord.disp_id);
-        });
-
-        if (jenis === 'Undangan') {
-          const reminderText = (rapatTgl || tanggal) + (rapatJam ? ' pukul ' + rapatJam : '') + ' — ' + perihal;
-          ndSelectedPics.forEach(function (pic) {
-            pushNotification(pic, 'Reminder Rapat', 'Jadwal Undangan Rapat', reminderText, 'disposisi', newRecord.disp_id);
-          });
-          allUsers.filter(function (u) { return String(u.role || '').toLowerCase().indexOf('spv') > -1; }).forEach(function (spv) {
-            pushNotification(spv.username, 'Reminder Rapat', 'Undangan Rapat Tim', reminderText, 'disposisi', newRecord.disp_id);
-          });
-        }
 
         const finalizeSaveUi = function () {
           hideLoading();
@@ -4884,10 +5342,15 @@
           [newRecord],
           function (res) {
             if (res && res.pdf_url) newRecord.pdf_url = res.pdf_url;
+            const rh = document.getElementById('nd-rahasia');
+            if (rh) rh.checked = false;
             finalizeSaveUi();
+            syncFromBackend(false);
           },
-          function () {
-            finalizeSaveUi();
+          function (err) {
+            hideLoading();
+            disposisiList = disposisiList.filter(function (x) { return x !== newRecord; });
+            showStatusPopup(false, 'Gagal Menyimpan', (err && err.message) || String(err));
           }
         );
 
@@ -4904,31 +5367,70 @@
     // =========================================================================
     // 11. MODAL TAMBAH TUGAS NON-ND
     // =========================================================================
-    function openNonNdModal() {
+    var nonNdParentPreset = '';
+    /** opts.self: tugas untuk diri sendiri (My Task); opts.parentId: sub-tugas proyek. */
+    function openNonNdModal(opts) {
+      const o = opts || {};
       nonNdSelectedPics = currentUser ? [currentUser.username] : [];
       nonNdLeadPic = currentUser ? currentUser.username : '';
       nonNdSelectedJenisDisp = ['Tindak Lanjuti'];
+      nonNdParentPreset = o.parentId || '';
       document.getElementById('nonnd-perihal').value = '';
-      document.getElementById('nonnd-target').value = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+      document.getElementById('nonnd-mulai').value = localIsoDate(0);
+      document.getElementById('nonnd-target').value = localIsoDate(3);
+      document.getElementById('nonnd-prioritas').value = 'Medium';
       document.getElementById('nonnd-isi').value = '';
       document.getElementById('nonnd-catatan').value = '';
       document.getElementById('nonnd-tags').value = '';
+      document.getElementById('nonnd-pic-search').value = '';
+      document.getElementById('nonnd-proyek').checked = false;
+      document.getElementById('nonnd-rahasia').checked = false;
+
+      // Proyek yang boleh ditambah sub-tugas: bukan sub-tugas, dan pengguna bukan sekadar pengamat.
+      const projects = disposisiList.filter(function (d) {
+        return d.is_proyek && !d.parent_id && !d._redacted && taskRole(d) !== 'viewer' && d.status !== 'Close';
+      });
+      const pSel = document.getElementById('nonnd-parent');
+      pSel.innerHTML = '<option value="">— Tugas mandiri (bukan bagian proyek) —</option>' + projects.map(function (p) {
+        return '<option value="' + escapeHtml(p.disp_id) + '">' + (p.is_rahasia ? '🔒 ' : '📁 ') + escapeHtml(p.perihal) + '</option>';
+      }).join('');
+      pSel.value = nonNdParentPreset;
+      if (pSel.value !== nonNdParentPreset) pSel.value = '';
+      document.getElementById('nonnd-parent-box').classList.toggle('hidden', projects.length === 0);
+      if (nonNdParentPreset) {
+        const parent = findTask(nonNdParentPreset);
+        if (parent) {
+          document.getElementById('nonnd-mulai').value = taskStart(parent) > localIsoDate(0) ? taskStart(parent) : localIsoDate(0);
+          document.getElementById('nonnd-target').value = parent.target_selesai || localIsoDate(3);
+        }
+      }
+      document.getElementById('nonnd-title').textContent = nonNdParentPreset ? 'Tambah Sub-Tugas Proyek' : (o.self ? 'Tambah Task Saya' : 'Tambah Tugas / Proyek');
+      renderNonNdFlags();
       renderNonNdSelectors();
       openModal('modal-non-nd');
+    }
+
+    function renderNonNdFlags() {
+      const hasParent = !!document.getElementById('nonnd-parent').value;
+      document.getElementById('nonnd-flags').classList.toggle('hidden', hasParent);
+      document.getElementById('nonnd-inherit-note').classList.toggle('hidden', !hasParent);
     }
 
     function renderNonNdSelectors() {
       const picBox = document.getElementById('nonnd-pic-selector');
       const leadLbl = document.getElementById('nonnd-lead-label');
-      if (leadLbl) leadLbl.textContent = nonNdLeadPic ? 'Lead: ' + nonNdLeadPic : 'Lead: -';
+      if (leadLbl) leadLbl.textContent = nonNdLeadPic ? 'Lead: ' + userDisplayName(nonNdLeadPic) : 'Lead: -';
+      const q = String(document.getElementById('nonnd-pic-search').value || '').toLowerCase();
 
       if (picBox) {
-        picBox.innerHTML = getPicCandidates(nonNdSelectedPics).map(function (u) {
+        picBox.innerHTML = getPicCandidates(nonNdSelectedPics).filter(function (u) {
+          return !q || nonNdSelectedPics.indexOf(u.username) > -1 || String(u.nama_lengkap + ' ' + u.username).toLowerCase().indexOf(q) > -1;
+        }).map(function (u) {
           const sel = nonNdSelectedPics.indexOf(u.username) > -1;
           const lead = nonNdLeadPic === u.username;
           return (
             '<div class="inline-flex items-center rounded-xl border text-xs overflow-hidden ' + (sel ? 'bg-teal-600 text-white border-teal-600' : 'app-surface') + '">' +
-              '<button type="button" onclick="toggleNonNdPic(\'' + u.username + '\')" class="px-2.5 py-1 font-semibold">' + escapeHtml(u.nama_lengkap) + '</button>' +
+              '<button type="button" onclick="toggleNonNdPic(\'' + u.username + '\')" class="px-2.5 py-1 font-semibold">' + escapeHtml(u.nama_lengkap) + (u.username === (currentUser && currentUser.username) ? ' (saya)' : '') + '</button>' +
               (sel ? '<button type="button" onclick="setNonNdLead(\'' + u.username + '\')" class="px-1.5 py-1 ' + (lead ? 'bg-amber-400 text-slate-900 font-bold' : 'bg-black/15') + '">★</button>' : '') +
             '</div>'
           );
@@ -4972,64 +5474,71 @@
     function handleSaveNonNdTask(event) {
       event.preventDefault();
       if (nonNdSelectedPics.length === 0) {
-        showStatusPopup(false, 'PIC Belum Dipilih', 'Pilih minimal 1 PIC untuk tugas Non-ND.');
+        showStatusPopup(false, 'PIC Belum Dipilih', 'Pilih minimal 1 PIC.');
         return false;
       }
-
-      showLoading('Menyimpan tugas Non-ND...');
-      try {
-        const perihal = document.getElementById('nonnd-perihal').value.trim();
-        const target = document.getElementById('nonnd-target').value;
-        const prioritas = document.getElementById('nonnd-prioritas').value;
-        const isi = document.getElementById('nonnd-isi').value.trim();
-        const catatanDisp = document.getElementById('nonnd-catatan').value.trim();
-        const tags = String(document.getElementById('nonnd-tags').value || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-        const today = new Date().toISOString().slice(0, 10);
-        const actor = currentUser ? currentUser.nama_lengkap : 'Tim EA';
-
-        const newTask = {
-          disp_id: 'DISP-' + Date.now(),
-          nd_id: 'NONND-' + Date.now(),
-          kategori_task: 'Non-ND',
-          jenis_naskah: 'Non-ND',
-          nomor_nd: 'NON-ND/' + Math.floor(100 + Math.random() * 900),
-          tanggal_nd: today,
-          target_selesai: target,
-          perihal: perihal,
-          pengirim: 'Internal Tim EA',
-          tujuan: 'Tim EA',
-          isi_nd: isi,
-          catatan_disposisi: catatanDisp,
-          disposisi_dari: actor,
-          pic_usernames: nonNdSelectedPics.slice(),
-          lead_username: nonNdLeadPic || nonNdSelectedPics[0],
-          created_by: currentUser ? currentUser.username : '',
-          jenis_disposisi: nonNdSelectedJenisDisp.slice(),
-          tags: tags,
-          prioritas: prioritas,
-          status: 'Not Started',
-          progress: 0,
-          catatan: catatanDisp,
-          rating: 0,
-          feedback: '',
-          riwayat_disposisi: [{ timestamp: today, actor: actor, action: 'Membuat Tugas Non-ND' }]
-        };
-
-        disposisiList.unshift(newTask);
-        nonNdSelectedPics.forEach(function (pic) {
-          pushNotification(pic, actor, 'Tugas Non-ND Baru', perihal, 'disposisi', newTask.disp_id);
-        });
-
-        closeModal('modal-non-nd');
-        renderDisposisi();
-        renderGalleryView();
-        hideLoading();
-        showStatusPopup(true, 'Tugas Non-ND Tersimpan', 'Penugasan internal "' + perihal + '" berhasil dibuat.');
-        callGasMethod('createNaskahDinasAndDisposisi', [newTask]);
-      } catch (err) {
-        hideLoading();
-        showStatusPopup(false, 'Gagal Menyimpan', err.message);
+      const perihal = document.getElementById('nonnd-perihal').value.trim();
+      const mulai = document.getElementById('nonnd-mulai').value;
+      const target = document.getElementById('nonnd-target').value;
+      if (target < mulai) {
+        showStatusPopup(false, 'Tanggal Tidak Valid', 'Target selesai tidak boleh sebelum tanggal mulai.');
+        return false;
       }
+      const parentId = document.getElementById('nonnd-parent').value;
+      const parent = parentId ? findTask(parentId) : null;
+      const isProyek = !parent && document.getElementById('nonnd-proyek').checked;
+      const isRahasia = parent ? !!parent.is_rahasia : document.getElementById('nonnd-rahasia').checked;
+      const prioritas = document.getElementById('nonnd-prioritas').value;
+      const isi = document.getElementById('nonnd-isi').value.trim();
+      const catatanDisp = document.getElementById('nonnd-catatan').value.trim();
+      const tags = String(document.getElementById('nonnd-tags').value || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+      const today = localIsoDate(0);
+      const actor = currentUser ? currentUser.nama_lengkap : 'Tim';
+      const stamp = Date.now();
+
+      const newTask = {
+        disp_id: 'DISP-' + stamp, id: 'DISP-' + stamp,
+        nd_id: 'NONND-' + stamp,
+        kategori_task: 'Non-ND', jenis_naskah: 'Non-ND',
+        nomor_nd: isProyek ? 'PROYEK' : (parent ? 'SUB-TUGAS' : 'TUGAS'),
+        tanggal_nd: today, tanggal_mulai: mulai, target_selesai: target,
+        perihal: perihal, pengirim: 'Internal Tim', tujuan: 'Internal',
+        isi_nd: isi, isi_naskah: isi,
+        catatan_disposisi: catatanDisp, catatan: catatanDisp,
+        disposisi_dari: actor,
+        pic_usernames: nonNdSelectedPics.slice(),
+        lead_username: nonNdLeadPic || nonNdSelectedPics[0],
+        created_by: currentUser ? currentUser.username : '',
+        jenis_disposisi: nonNdSelectedJenisDisp.slice(),
+        tags: tags, prioritas: prioritas, status: 'Not Started', progress: 0,
+        rating: 0, feedback: '',
+        is_proyek: isProyek, is_rahasia: isRahasia, parent_id: parent ? parent.disp_id : '',
+        hasil: [], progres_log: [], my_role: 'manager',
+        e3_unit_id: parent ? parent.e3_unit_id : (currentUser && currentUser.e3_unit_id) || '',
+        riwayat_disposisi: [{ timestamp: today, actor: actor, action: isProyek ? 'Membuat proyek' : 'Membuat tugas' }]
+      };
+
+      disposisiList.unshift(newTask);
+      closeModal('modal-non-nd');
+      renderDisposisi();
+      rerenderTaskViews();
+      showLoading('Menyimpan tugas...');
+      callGasMethod('createNaskahDinasAndDisposisi', [newTask], function (res) {
+        hideLoading();
+        if (res && res.success === false) {
+          showStatusPopup(false, 'Gagal Menyimpan', res.message || 'Tugas tidak tersimpan.');
+        } else {
+          showToast((isProyek ? 'Proyek' : 'Tugas') + ' "' + perihal + '" tersimpan' + (prioritas === 'High' ? ' • PIC menerima popup prioritas tinggi.' : '.'));
+          if (parent && !document.getElementById('modal-detail').classList.contains('hidden')) refreshOpenDetailAfterSync = true;
+        }
+        syncFromBackend(false);
+      }, function (err) {
+        hideLoading();
+        disposisiList = disposisiList.filter(function (x) { return x !== newTask; });
+        renderDisposisi();
+        rerenderTaskViews();
+        showStatusPopup(false, 'Gagal Menyimpan', (err && err.message) || String(err));
+      });
       return false;
     }
 
@@ -5106,7 +5615,7 @@
       const grpEl = document.getElementById('wall-groups-list');
       if (grpEl) {
         const allBtn = '<button type="button" onclick="selectWallGroup(\'ALL\')" class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold ' +
-          (activeWallGroupId === 'ALL' ? 'brand-gradient text-white' : 'app-subtle') + '">Semua Diskusi EA</button>';
+          (activeWallGroupId === 'ALL' ? 'brand-gradient text-white' : 'app-subtle') + '">Semua Diskusi</button>';
         const items = wallGroups.map(function (g) {
           const active = activeWallGroupId === g.group_id;
           return '<button type="button" onclick="selectWallGroup(\'' + escapeHtml(g.group_id) + '\')" class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold ' +
@@ -5189,7 +5698,7 @@
         post_id: 'POST-' + Date.now(),
         group_id: activeWallGroupId === 'ALL' ? 'GRP-UMUM' : activeWallGroupId,
         author_username: currentUser ? currentUser.username : 'ea',
-        author_nama: currentUser ? currentUser.nama_lengkap : 'Anggota EA',
+        author_nama: currentUser ? currentUser.nama_lengkap : 'Anggota',
         author_role: currentUser ? (currentUser.role + ' • ' + currentUser.tim) : '',
         content: txt,
         tags: [],
@@ -5227,7 +5736,7 @@
       const p = wallPosts.find(function (item) { return item.post_id === postId; });
       if (!p) return;
       p.comments = p.comments || [];
-      p.comments.push({ author: currentUser ? currentUser.nama_lengkap : 'EA', text: txt });
+      p.comments.push({ author: currentUser ? currentUser.nama_lengkap : 'Anggota', text: txt });
       inp.value = '';
       renderWallView();
     }
@@ -5325,7 +5834,7 @@
       if (sudokuCells.indexOf(0) === -1) {
         clearInterval(sudokuInterval);
         const timeStr = document.getElementById('sudoku-timer').textContent;
-        sudokuLeaderboard.unshift({ nama: currentUser ? currentUser.nama_lengkap : 'Tim EA', waktu: timeStr });
+        sudokuLeaderboard.unshift({ nama: currentUser ? currentUser.nama_lengkap : 'Tim', waktu: timeStr });
         renderSudokuLeaderboard();
         showStatusPopup(true, 'Sudoku Selesai!', 'Selamat! Waktu penyelesaian Anda: ' + timeStr);
       }
@@ -5377,7 +5886,7 @@
       xoxState[botIdx] = 'O';
       if (checkXoxWinner('O')) {
         xoxOver = true;
-        document.getElementById('xox-status').textContent = 'Bot EA (O) Menang!';
+        document.getElementById('xox-status').textContent = 'Bot (O) Menang!';
       }
       renderXoxBoard();
     }
@@ -6377,6 +6886,15 @@
             renderNotifications();
             renderDisposisi();
             rerenderActiveView();
+            if (refreshOpenDetailAfterSync) {
+              refreshOpenDetailAfterSync = false;
+              const open = findTask(currentDetailId);
+              if (open && !document.getElementById('modal-detail').classList.contains('hidden')) {
+                renderDetailProgressTab(open);
+                renderDetailSubtasks(open);
+              }
+            }
+            checkHighPriorityPopup();
             if (manualToast) showToast('Data berhasil disinkronkan dengan server.');
           }
         },
@@ -6392,7 +6910,842 @@
       const usersView = document.getElementById('view-users');
       if (dash && !dash.classList.contains('hidden')) renderDashboardView();
       if (usersView && !usersView.classList.contains('hidden')) renderUsersView();
+      rerenderTaskViews();
       initRekamFormControls();
+    }
+
+    // =========================================================================
+    // 16b. TANGGAL, MY TASK, KALENDER, GANTT, POPUP PRIORITAS, KALEIDOSKOP
+    // =========================================================================
+    const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const HARI_PENDEK = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    var refreshOpenDetailAfterSync = false;
+
+    function isoOf(dt) {
+      return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+    }
+    function parseIso(iso) {
+      const p = String(iso || '').slice(0, 10).split('-');
+      return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+    }
+    function isoAdd(iso, n) {
+      const dt = parseIso(iso);
+      dt.setDate(dt.getDate() + n);
+      return isoOf(dt);
+    }
+    function daysBetween(a, b) {
+      return Math.round((parseIso(b) - parseIso(a)) / 86400000);
+    }
+    function mondayOf(iso) {
+      const dt = parseIso(iso);
+      const shift = (dt.getDay() + 6) % 7;
+      dt.setDate(dt.getDate() - shift);
+      return isoOf(dt);
+    }
+    function fmtTanggal(iso, withYear) {
+      if (!iso) return '-';
+      const dt = parseIso(iso);
+      if (isNaN(dt)) return iso;
+      return dt.getDate() + ' ' + BULAN_ID[dt.getMonth()].slice(0, 3) + (withYear ? ' ' + dt.getFullYear() : '');
+    }
+    function fmtTanggalPanjang(iso) {
+      const dt = parseIso(iso);
+      return HARI_ID[dt.getDay()] + ', ' + dt.getDate() + ' ' + BULAN_ID[dt.getMonth()] + ' ' + dt.getFullYear();
+    }
+    function isOpenStatus(d) { return d.status === 'Not Started' || d.status === 'In Progress'; }
+
+    // ------------------------------- MY TASK -------------------------------
+    var mtSelectedDay = '';
+    var mtWeekStart = '';
+    var mtTab = 'mine';
+
+    function shiftMyTaskWeek(n) {
+      mtWeekStart = isoAdd(mtWeekStart || mondayOf(localIsoDate(0)), n);
+      mtSelectedDay = isoAdd(mtSelectedDay || localIsoDate(0), n);
+      renderMyTask();
+    }
+    function selectMyTaskDay(iso) {
+      mtSelectedDay = iso;
+      const r = document.getElementById('mt-range');
+      if (r) r.value = 'day';
+      renderMyTask();
+    }
+    function setMyTaskTab(tab) {
+      mtTab = tab;
+      renderMyTask();
+    }
+    function myTaskBuckets() {
+      const me = currentUser ? currentUser.username : '';
+      const all = disposisiList.filter(function (d) { return !d._redacted; });
+      return {
+        mine: all.filter(function (d) { return isAssigneeOf(d, me) && d.status !== 'Close'; }),
+        given: all.filter(function (d) {
+          return d.created_by === me && d.status !== 'Close' && (d.pic_usernames || []).some(function (p) { return p !== me; });
+        }),
+        done: all.filter(function (d) { return isAssigneeOf(d, me) && d.status === 'Close'; })
+      };
+    }
+    function myTaskRowHtml(d, mode) {
+      const today = localIsoDate(0);
+      const overdue = isOpenStatus(d) && d.target_selesai && d.target_selesai < today;
+      const tone = d.status === 'Close' ? 'bg-emerald-500/10 border-emerald-400/40'
+        : (overdue ? 'bg-rose-500/10 border-rose-400/50'
+          : ({ High: 'bg-rose-500/5 border-rose-300/40', Medium: 'bg-amber-400/10 border-amber-300/40', Low: 'bg-sky-500/10 border-sky-300/40' }[d.prioritas] || 'app-subtle'));
+      const icon = d.is_proyek ? '📁' : (d.jenis_naskah === 'Undangan' ? '📅' : (d.jenis_naskah === 'Nota Dinas' ? '📄' : '✅'));
+      const who = mode === 'given'
+        ? 'PIC: ' + (d.pic_usernames || []).map(userDisplayName).join(', ')
+        : 'Dari: ' + (d.disposisi_dari || userDisplayName(d.created_by));
+      const prog = effectiveProgress(d);
+      const role = taskRole(d);
+      const actions = [];
+      if (role !== 'viewer' && d.status === 'Not Started') actions.push(['In Progress', 'Mulai']);
+      if (role !== 'viewer' && d.status === 'In Progress') actions.push(['Done', 'Selesai']);
+      if (role === 'manager' && d.status === 'Done') actions.push(['Close', 'Tutup']);
+      return '<div onclick="openDetailModal(\'' + escapeHtml(d.disp_id) + '\')" class="cursor-pointer p-3.5 rounded-2xl border ' + tone + ' hover:shadow-md transition flex gap-3 items-start">' +
+        '<div class="w-10 h-10 rounded-xl app-surface border flex items-center justify-center text-lg shrink-0">' + icon + '</div>' +
+        '<div class="min-w-0 flex-1 space-y-1">' +
+          '<div class="flex items-start justify-between gap-2">' +
+            '<div class="font-bold text-xs leading-snug line-clamp-2">' + (d.is_rahasia ? '🔒 ' : '') + escapeHtml(d.perihal) + '</div>' +
+            '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ' + (PRIO_BADGE[d.prioritas] || PRIO_BADGE.Medium) + '">' + escapeHtml(d.prioritas || 'Medium') + '</span>' +
+          '</div>' +
+          '<div class="text-[11px] opacity-75">' + fmtTanggal(taskStart(d)) + ' – ' + fmtTanggal(d.target_selesai) +
+            (overdue ? ' • <span class="text-rose-600 font-bold">lewat ' + daysBetween(d.target_selesai, today) + ' hari</span>' : '') +
+            ' • ' + escapeHtml(d.status) + '</div>' +
+          '<div class="text-[10px] opacity-60 truncate">' + escapeHtml(who) + '</div>' +
+          '<div class="flex items-center gap-2">' +
+            '<div class="flex-1 h-1.5 rounded-full app-surface overflow-hidden"><div class="h-full brand-gradient rounded-full" style="width:' + prog + '%"></div></div>' +
+            '<span class="text-[10px] font-bold">' + prog + '%</span>' +
+          '</div>' +
+          (actions.length || role !== 'viewer' ? '<div class="flex flex-wrap gap-1.5 pt-0.5" onclick="event.stopPropagation()">' +
+            actions.map(function (a) {
+              return '<button type="button" onclick="moveTaskStatus(\'' + escapeHtml(d.disp_id) + '\', \'' + a[0] + '\')" class="px-2.5 py-1 rounded-lg app-surface border text-[10px] font-bold">' + a[1] + '</button>';
+            }).join('') +
+            (role !== 'viewer' && d.status !== 'Close' ? '<button type="button" onclick="openDetailModal(\'' + escapeHtml(d.disp_id) + '\'); switchDetailTab(2);" class="px-2.5 py-1 rounded-lg app-surface border text-[10px] font-bold">Lapor progres</button>' : '') +
+          '</div>' : '') +
+        '</div>' +
+      '</div>';
+    }
+    function renderMyTask() {
+      if (!currentUser) return;
+      const today = localIsoDate(0);
+      if (!mtSelectedDay) mtSelectedDay = today;
+      if (!mtWeekStart) mtWeekStart = mondayOf(today);
+      if (mtSelectedDay < mtWeekStart || mtSelectedDay > isoAdd(mtWeekStart, 6)) mtWeekStart = mondayOf(mtSelectedDay);
+      document.getElementById('mt-greeting').textContent = 'Hi, ' + currentUser.nama_lengkap + ' 👋';
+      document.getElementById('mt-today-label').textContent = fmtTanggalPanjang(today);
+
+      const b = myTaskBuckets();
+      const dueOn = {};
+      b.mine.forEach(function (d) { if (d.target_selesai) dueOn[d.target_selesai] = (dueOn[d.target_selesai] || 0) + 1; });
+      let strip = '';
+      for (let i = 0; i < 7; i++) {
+        const iso = isoAdd(mtWeekStart, i);
+        const dt = parseIso(iso);
+        strip += '<button type="button" onclick="selectMyTaskDay(\'' + iso + '\')" class="mt-day rounded-2xl py-2 text-center ' + (iso === mtSelectedDay ? 'active' : 'hover:bg-sky-500/10') + '">' +
+          '<div class="text-[10px] font-semibold opacity-75">' + HARI_PENDEK[dt.getDay()] + '</div>' +
+          '<div class="text-sm font-extrabold">' + dt.getDate() + '</div>' +
+          '<div class="h-1.5 flex justify-center">' + (dueOn[iso] ? '<span class="w-1.5 h-1.5 rounded-full ' + (iso === mtSelectedDay ? 'bg-white' : 'bg-rose-500') + '"></span>' : '') + '</div>' +
+          (iso === today && iso !== mtSelectedDay ? '<div class="text-[9px] font-bold text-sky-600 -mt-0.5">hari ini</div>' : '') +
+        '</button>';
+      }
+      document.getElementById('mt-week-strip').innerHTML = strip;
+
+      const tabs = [['mine', 'Ditugaskan ke Saya', b.mine.length], ['given', 'Saya Berikan', b.given.length], ['done', 'Selesai', b.done.length]];
+      document.getElementById('mt-tabs').innerHTML = tabs.map(function (t) {
+        return '<button type="button" onclick="setMyTaskTab(\'' + t[0] + '\')" class="px-3 py-2 rounded-xl text-xs font-semibold ' +
+          (mtTab === t[0] ? 'brand-gradient text-white shadow' : 'app-subtle border') + '">' + t[1] + ' <span class="opacity-75">(' + t[2] + ')</span></button>';
+      }).join('');
+
+      const range = (document.getElementById('mt-range') || {}).value || 'all';
+      const weekEnd = isoAdd(mtWeekStart, 6);
+      let list = (b[mtTab] || []).filter(function (d) {
+        if (mtTab === 'done' || range === 'all') return true;
+        const s = taskStart(d), e = taskEnd(d);
+        if (range === 'day') return (s <= mtSelectedDay && e >= mtSelectedDay) || (mtSelectedDay === today && isOpenStatus(d) && e < today);
+        return s <= weekEnd && e >= mtWeekStart;
+      });
+      const prioRank = { High: 0, Medium: 1, Low: 2 };
+      list.sort(function (a, c) {
+        if (mtTab === 'done') return String(c.updated_at || '').localeCompare(String(a.updated_at || ''));
+        return String(taskEnd(a)).localeCompare(String(taskEnd(c))) || (prioRank[a.prioritas] || 1) - (prioRank[c.prioritas] || 1);
+      });
+      const box = document.getElementById('mt-list');
+      if (!list.length) {
+        box.innerHTML = '<div class="app-surface border rounded-2xl p-8 text-center text-xs opacity-75">' +
+          (mtTab === 'mine' ? 'Tidak ada tugas pada rentang ini. Tambahkan task Anda sendiri dengan tombol "+ Task Saya".' : 'Belum ada data.') + '</div>';
+      } else if (mtTab === 'mine' && range === 'all') {
+        const groups = [
+          ['⏰ Terlambat', list.filter(function (d) { return isOpenStatus(d) && d.target_selesai && d.target_selesai < today; })],
+          ['📌 Jatuh tempo 7 hari ke depan', list.filter(function (d) { return isOpenStatus(d) && d.target_selesai >= today && d.target_selesai <= isoAdd(today, 7); })],
+          ['🗓️ Berikutnya', list.filter(function (d) { return isOpenStatus(d) && (!d.target_selesai || d.target_selesai > isoAdd(today, 7)); })],
+          ['🔎 Menunggu reviu pemberi tugas', list.filter(function (d) { return d.status === 'Done'; })]
+        ];
+        box.innerHTML = groups.filter(function (g) { return g[1].length; }).map(function (g) {
+          return '<div class="space-y-2"><div class="text-[11px] font-bold uppercase tracking-wider opacity-70 pt-1">' + g[0] + ' • ' + g[1].length + '</div>' +
+            g[1].map(function (d) { return myTaskRowHtml(d, mtTab); }).join('') + '</div>';
+        }).join('');
+      } else {
+        box.innerHTML = list.map(function (d) { return myTaskRowHtml(d, mtTab); }).join('');
+      }
+
+      // Statistik
+      const activeMine = b.mine.filter(isOpenStatus);
+      document.getElementById('mt-stat-total').textContent = activeMine.length + ' Tugas';
+      const counts = [];
+      for (let i = 0; i < 7; i++) {
+        const iso = isoAdd(mtWeekStart, i);
+        counts.push([iso, b.mine.filter(function (d) { return d.target_selesai === iso; }).length]);
+      }
+      const maxC = Math.max(1, Math.max.apply(null, counts.map(function (c) { return c[1]; })));
+      document.getElementById('mt-stat-bars').innerHTML = counts.map(function (c) {
+        const dt = parseIso(c[0]);
+        return '<div class="flex-1 h-full flex flex-col items-center justify-end gap-1" title="' + c[1] + ' tugas jatuh tempo">' +
+          '<div class="text-[10px] font-bold">' + (c[1] || '') + '</div>' +
+          '<div class="w-full max-w-[18px] rounded-full ' + (c[0] === today ? 'bg-rose-500' : 'brand-gradient') + '" style="height:' + Math.max(4, c[1] / maxC * 100) + '%"></div>' +
+          '<div class="text-[10px] opacity-70">' + HARI_PENDEK[dt.getDay()] + '</div></div>';
+      }).join('');
+      const overdueN = activeMine.filter(function (d) { return d.target_selesai && d.target_selesai < today; }).length;
+      const weekN = activeMine.filter(function (d) { return d.target_selesai >= mtWeekStart && d.target_selesai <= weekEnd; }).length;
+      const monthKey = today.slice(0, 7);
+      const doneMonth = b.done.filter(function (d) { return String(d.updated_at || '').slice(0, 7) === monthKey; }).length;
+      document.getElementById('mt-stat-kpis').innerHTML = [
+        [overdueN, 'Terlambat', overdueN ? 'text-rose-600' : ''], [weekN, 'Minggu ini', ''], [doneMonth, 'Selesai bulan ini', 'text-emerald-600']
+      ].map(function (k) {
+        return '<div class="p-2 rounded-xl app-subtle"><div class="text-lg font-extrabold ' + k[2] + '">' + k[0] + '</div><div class="text-[10px] opacity-70">' + k[1] + '</div></div>';
+      }).join('');
+
+      // Aktivitas terbaru pada tugas yang melibatkan saya
+      const me = currentUser.username;
+      const acts = [];
+      disposisiList.forEach(function (d) {
+        if (d._redacted || !(isAssigneeOf(d, me) || d.created_by === me)) return;
+        (d.riwayat_disposisi || []).forEach(function (h) { acts.push({ t: String(h.timestamp || ''), who: h.actor, what: h.action, d: d }); });
+      });
+      acts.sort(function (a, c) { return c.t.localeCompare(a.t); });
+      document.getElementById('mt-activity').innerHTML = acts.length ? acts.slice(0, 8).map(function (a) {
+        return '<button type="button" onclick="openDetailModal(\'' + escapeHtml(a.d.disp_id) + '\')" class="w-full text-left p-2.5 rounded-xl app-subtle border hover:shadow transition">' +
+          '<div class="font-bold truncate">' + escapeHtml(a.d.perihal) + '</div>' +
+          '<div class="opacity-75 line-clamp-2">' + escapeHtml(a.who) + ': ' + escapeHtml(a.what) + '</div>' +
+          '<div class="text-[10px] opacity-55">' + escapeHtml(a.t) + '</div></button>';
+      }).join('') : '<div class="opacity-65">Belum ada aktivitas.</div>';
+    }
+
+    // ------------------------------- KALENDER -------------------------------
+    var calMonth = '';
+    var calSelectedDay = '';
+    function shiftCalendar(n) {
+      const dt = parseIso((calMonth || localIsoDate(0).slice(0, 7)) + '-01');
+      dt.setMonth(dt.getMonth() + n);
+      calMonth = isoOf(dt).slice(0, 7);
+      renderDisposisi();
+    }
+    function calendarToday() {
+      calMonth = localIsoDate(0).slice(0, 7);
+      calSelectedDay = localIsoDate(0);
+      renderDisposisi();
+    }
+    function selectCalendarDay(iso) {
+      calSelectedDay = iso;
+      renderDisposisi();
+    }
+    function renderCalendarView(items) {
+      const box = document.getElementById('calendar-container');
+      if (!box) return;
+      const today = localIsoDate(0);
+      if (!calMonth) calMonth = today.slice(0, 7);
+      if (!calSelectedDay) calSelectedDay = today;
+      const first = calMonth + '-01';
+      const gridStart = mondayOf(first);
+      const dtFirst = parseIso(first);
+      const events = {};
+      const add = function (iso, ev) { if (!iso) return; (events[iso] = events[iso] || []).push(ev); };
+      items.forEach(function (d) {
+        if (d.jenis_naskah === 'Undangan' && (d.rapat_tanggal || d.rapat_hari_tanggal)) add(d.rapat_tanggal || d.rapat_hari_tanggal, { d: d, kind: 'rapat' });
+        if (d.target_selesai) add(d.target_selesai, { d: d, kind: 'deadline' });
+        if (d.is_proyek && taskStart(d) !== d.target_selesai) add(taskStart(d), { d: d, kind: 'start' });
+      });
+      const chipCls = function (ev) {
+        if (ev.kind === 'rapat') return 'bg-sky-600 text-white';
+        if (ev.kind === 'start') return 'bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-400/40';
+        if (ev.d.status === 'Close' || ev.d.status === 'Done') return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 line-through';
+        if (ev.d.target_selesai < today) return 'bg-rose-600 text-white';
+        return { High: 'bg-rose-500/15 text-rose-700 dark:text-rose-300', Medium: 'bg-amber-400/20 text-amber-800 dark:text-amber-200', Low: 'bg-sky-500/15 text-sky-700 dark:text-sky-300' }[ev.d.prioritas] || 'app-subtle';
+      };
+      const chipTxt = function (ev) {
+        return (ev.kind === 'rapat' ? '📅 ' + (ev.d.rapat_waktu ? ev.d.rapat_waktu + ' ' : '') : (ev.kind === 'start' ? '▶ ' : (ev.d.is_proyek ? '📁 ' : '⏰ '))) + ev.d.perihal;
+      };
+      let cells = '';
+      for (let i = 0; i < 42; i++) {
+        const iso = isoAdd(gridStart, i);
+        const inMonth = iso.slice(0, 7) === calMonth;
+        const evs = events[iso] || [];
+        cells += '<div onclick="selectCalendarDay(\'' + iso + '\')" class="cal-cell p-1.5 border-t border-l cursor-pointer ' +
+          (inMonth ? '' : 'opacity-40 ') + (iso === calSelectedDay ? 'bg-sky-500/10 ' : 'hover:bg-sky-500/5 ') + '" style="border-color: var(--border-color);">' +
+          '<div class="flex justify-between items-center mb-1"><span class="text-[11px] font-bold ' + (iso === today ? 'w-5 h-5 rounded-full brand-gradient text-white flex items-center justify-center' : '') + '">' + parseIso(iso).getDate() + '</span>' +
+          (evs.length > 3 ? '<span class="text-[9px] opacity-70">+' + (evs.length - 3) + '</span>' : '') + '</div>' +
+          '<div class="space-y-0.5">' + evs.slice(0, 3).map(function (ev) {
+            return '<span onclick="event.stopPropagation(); openDetailModal(\'' + escapeHtml(ev.d.disp_id) + '\')" class="cal-chip ' + chipCls(ev) + '" title="' + escapeHtml(chipTxt(ev)) + '">' + escapeHtml(chipTxt(ev)) + '</span>';
+          }).join('') + '</div></div>';
+      }
+      const dayItems = items.filter(function (d) {
+        return (taskStart(d) <= calSelectedDay && taskEnd(d) >= calSelectedDay) || (d.rapat_tanggal === calSelectedDay);
+      });
+      box.innerHTML =
+        '<div class="grid grid-cols-1 xl:grid-cols-3 gap-4">' +
+          '<div class="xl:col-span-2 app-surface border rounded-2xl shadow-sm overflow-hidden">' +
+            '<div class="flex items-center justify-between p-3 border-b" style="border-color: var(--border-color);">' +
+              '<button type="button" onclick="shiftCalendar(-1)" class="w-8 h-8 rounded-full app-subtle border font-bold">‹</button>' +
+              '<div class="text-center"><div class="font-extrabold text-sm">' + BULAN_ID[dtFirst.getMonth()] + ' ' + dtFirst.getFullYear() + '</div>' +
+              '<button type="button" onclick="calendarToday()" class="text-[11px] font-semibold text-sky-600 hover:underline">Hari ini</button></div>' +
+              '<button type="button" onclick="shiftCalendar(1)" class="w-8 h-8 rounded-full app-subtle border font-bold">›</button>' +
+            '</div>' +
+            '<div class="grid grid-cols-7 text-center text-[10px] font-bold uppercase opacity-70 py-2">' +
+              ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(function (h) { return '<div>' + h + '</div>'; }).join('') + '</div>' +
+            '<div class="grid grid-cols-7 border-r border-b" style="border-color: var(--border-color);">' + cells + '</div>' +
+            '<div class="flex flex-wrap gap-x-4 gap-y-1 p-3 text-[10px] opacity-80">' +
+              '<span>⏰ tenggat tugas</span><span>📁 tenggat proyek</span><span>▶ mulai proyek</span><span>📅 rapat/undangan</span><span class="text-rose-600 font-bold">merah = lewat tenggat</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="app-surface border rounded-2xl shadow-sm p-4 space-y-3">' +
+            '<div><div class="text-[11px] uppercase font-bold tracking-wider opacity-60">Agenda</div><div class="font-extrabold text-sm">' + fmtTanggalPanjang(calSelectedDay) + '</div></div>' +
+            '<div class="space-y-2 max-h-[34rem] overflow-y-auto pr-1">' + (dayItems.length ? dayItems.map(function (d) { return myTaskRowHtml(d, 'mine'); }).join('') : '<div class="text-xs opacity-65">Tidak ada tugas berjalan atau rapat pada hari ini.</div>') + '</div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    // ------------------------------- GANTT -------------------------------
+    var ganttStart = '';
+    var ganttDays = 35;
+    var ganttCollapsed = {};
+    const GANTT_COLORS = ['#1d6fe0', '#8b5cf6', '#e152c1', '#f2b02c', '#0d9488', '#ef4444', '#0ea5e9', '#65a30d'];
+    function shiftGantt(n) {
+      ganttStart = isoAdd(ganttStart || isoAdd(mondayOf(localIsoDate(0)), -7), n);
+      renderDisposisi();
+    }
+    function ganttToday() {
+      ganttStart = isoAdd(mondayOf(localIsoDate(0)), -7);
+      renderDisposisi();
+    }
+    function setGanttZoom(days) {
+      ganttDays = days;
+      renderDisposisi();
+    }
+    function toggleGanttProject(id) {
+      ganttCollapsed[id] = !ganttCollapsed[id];
+      renderDisposisi();
+    }
+    function renderGanttView(items) {
+      const box = document.getElementById('gantt-container');
+      if (!box) return;
+      const today = localIsoDate(0);
+      if (!ganttStart) ganttStart = isoAdd(mondayOf(today), -7);
+      const days = ganttDays;
+      const rangeEnd = isoAdd(ganttStart, days - 1);
+      const dayW = days <= 14 ? 56 : (days <= 35 ? 34 : 14);
+      const leftW = 270;
+      const width = days * dayW;
+      const ids = {};
+      items.forEach(function (d) { ids[d.disp_id] = true; });
+      const overlaps = function (d) { return taskStart(d) <= rangeEnd && taskEnd(d) >= ganttStart; };
+      const tops = items.filter(function (d) { return !d.parent_id || !ids[d.parent_id]; })
+        .sort(function (a, b) { return taskStart(a).localeCompare(taskStart(b)) || taskEnd(a).localeCompare(taskEnd(b)); });
+      const rows = [];
+      tops.forEach(function (d) {
+        const kids = d.is_proyek ? items.filter(function (k) { return k.parent_id === d.disp_id; }).sort(function (a, b) { return taskStart(a).localeCompare(taskStart(b)); }) : [];
+        const span = kids.length ? {
+          s: [taskStart(d)].concat(kids.map(taskStart)).sort()[0],
+          e: [taskEnd(d)].concat(kids.map(taskEnd)).sort().slice(-1)[0]
+        } : null;
+        const visible = span ? (span.s <= rangeEnd && span.e >= ganttStart) : overlaps(d);
+        if (!visible) return;
+        rows.push({ d: d, child: false, kids: kids.length, span: span });
+        if (kids.length && !ganttCollapsed[d.disp_id]) kids.forEach(function (k) { rows.push({ d: k, child: true }); });
+      });
+      const hidden = items.length - rows.length - tops.reduce(function (a, d) { return a + (ganttCollapsed[d.disp_id] ? items.filter(function (k) { return k.parent_id === d.disp_id; }).length : 0); }, 0);
+
+      // Kepala kolom: bulan & tanggal
+      let monthHead = '', dayHead = '', vlines = '';
+      let curMonth = '', monthStartIdx = 0;
+      for (let i = 0; i <= days; i++) {
+        const iso = isoAdd(ganttStart, i);
+        const m = iso.slice(0, 7);
+        if ((m !== curMonth && i > 0) || i === days) {
+          const dt = parseIso(curMonth + '-01');
+          monthHead += '<div class="absolute top-0 text-[11px] font-extrabold px-2 truncate" style="left:' + (monthStartIdx * dayW) + 'px;width:' + ((i - monthStartIdx) * dayW) + 'px">' + BULAN_ID[dt.getMonth()] + ' ' + dt.getFullYear() + '</div>';
+          monthStartIdx = i;
+        }
+        if (i === 0 || m !== curMonth) curMonth = m;
+        if (i === days) break;
+        const dt = parseIso(iso);
+        const wk = dt.getDay() === 0 || dt.getDay() === 6;
+        const showLbl = dayW >= 30 || dt.getDay() === 1 || dt.getDate() === 1;
+        dayHead += '<div class="absolute top-0 bottom-0 flex items-center justify-center text-[11px] ' + (iso === today ? 'font-extrabold text-rose-600' : (wk ? 'opacity-45' : 'font-semibold opacity-80')) + '" style="left:' + (i * dayW) + 'px;width:' + dayW + 'px">' + (showLbl ? String(dt.getDate()).padStart(2, '0') : '') + '</div>';
+        if (wk) vlines += '<div class="absolute top-0 bottom-0" style="left:' + (i * dayW) + 'px;width:' + dayW + 'px;background:rgba(148,163,184,.08)"></div>';
+        if (showLbl) vlines += '<div class="gantt-vline" style="left:' + (i * dayW) + 'px"></div>';
+      }
+      const todayIdx = daysBetween(ganttStart, today);
+      const todayLine = todayIdx >= 0 && todayIdx < days ? '<div class="gantt-today" style="left:' + (todayIdx * dayW + dayW / 2) + 'px"></div>' : '';
+
+      let colorIdx = 0;
+      const leftRows = [], barRows = [];
+      rows.forEach(function (r) {
+        const d = r.d;
+        const color = r.child ? (r.parentColor || GANTT_COLORS[(colorIdx - 1 + GANTT_COLORS.length) % GANTT_COLORS.length]) : GANTT_COLORS[colorIdx++ % GANTT_COLORS.length];
+        const s0 = r.span ? r.span.s : taskStart(d);
+        const e0 = r.span ? r.span.e : taskEnd(d);
+        const sIdx = Math.max(0, daysBetween(ganttStart, s0));
+        const eIdx = Math.min(days, daysBetween(ganttStart, e0) + 1);
+        const prog = effectiveProgress(d);
+        const leftPx = sIdx * dayW, wPx = Math.max(dayW, (eIdx - sIdx) * dayW);
+        const lead = d.lead_username || (d.pic_usernames || [])[0] || '';
+        const overdue = isOpenStatus(d) && d.target_selesai && d.target_selesai < today;
+        const lblInner = '<span class="truncate">' + (wPx > 120 ? escapeHtml(d.perihal) : '') + '</span><span class="pct">' + prog + '%</span>';
+        leftRows.push(
+          '<div class="gantt-row flex items-center gap-2.5 pr-3 ' + (r.child ? 'pl-9 is-child' : 'pl-3') + '" style="width:' + leftW + 'px">' +
+            (r.kids ? '<button type="button" onclick="toggleGanttProject(\'' + escapeHtml(d.disp_id) + '\')" class="w-5 h-5 rounded app-subtle border text-[10px] font-bold shrink-0">' + (ganttCollapsed[d.disp_id] ? '+' : '−') + '</button>' : '') +
+            '<div class="' + (r.child ? 'w-7 h-7 text-[10px]' : 'w-9 h-9 text-xs') + ' rounded-full flex items-center justify-center text-white font-extrabold shrink-0" style="background:' + color + '">' + escapeHtml(getInitials(userDisplayName(lead) || '?')) + '</div>' +
+            '<button type="button" onclick="openDetailModal(\'' + escapeHtml(d.disp_id) + '\')" class="min-w-0 text-left">' +
+              '<div class="' + (r.child ? 'text-[11px] font-semibold' : 'text-xs font-extrabold') + ' truncate">' + (d.is_rahasia ? '🔒 ' : '') + (d.is_proyek ? '📁 ' : '') + escapeHtml(d.perihal) + '</div>' +
+              '<div class="text-[10px] opacity-60 truncate">' + escapeHtml((d.pic_usernames || []).map(userDisplayName).join(', ')) + (r.kids ? ' • ' + r.kids + ' sub-tugas' : '') + '</div>' +
+            '</button>' +
+          '</div>');
+        barRows.push(
+          '<div class="gantt-row' + (r.child ? ' is-child' : '') + '">' +
+            '<div class="gantt-bar" onclick="openDetailModal(\'' + escapeHtml(d.disp_id) + '\')" title="' + escapeHtml(d.perihal + ' • ' + fmtTanggal(s0, true) + ' – ' + fmtTanggal(e0, true) + ' • ' + prog + '%') + '" ' +
+              'style="left:' + leftPx + 'px;width:' + wPx + 'px;background:' + color + '55;' + (overdue ? 'outline:2px solid #e11d48;' : '') + '">' +
+              '<div class="lbl" style="color:' + color + ';filter:brightness(.55)">' + lblInner + '</div>' +
+              '<div class="fill" style="width:' + prog + '%;background:' + color + ';overflow:hidden">' +
+                '<div class="lbl" style="width:' + wPx + 'px;right:auto">' + lblInner + '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>');
+        if (!r.child) rows.forEach(function (x) { if (x.d.parent_id === d.disp_id) x.parentColor = color; });
+      });
+
+      box.innerHTML =
+        '<div class="app-surface border rounded-2xl shadow-sm overflow-hidden">' +
+          '<div class="flex flex-wrap items-center justify-between gap-2 p-3 border-b" style="border-color: var(--border-color);">' +
+            '<div class="flex items-center gap-1.5">' +
+              '<button type="button" onclick="shiftGantt(-' + Math.max(7, Math.round(days / 2)) + ')" class="w-8 h-8 rounded-full app-subtle border font-bold">‹</button>' +
+              '<button type="button" onclick="ganttToday()" class="px-3 py-1.5 rounded-xl app-subtle border text-[11px] font-bold">Hari ini</button>' +
+              '<button type="button" onclick="shiftGantt(' + Math.max(7, Math.round(days / 2)) + ')" class="w-8 h-8 rounded-full app-subtle border font-bold">›</button>' +
+              '<span class="text-xs font-bold ml-2">' + fmtTanggal(ganttStart, true) + ' – ' + fmtTanggal(rangeEnd, true) + '</span>' +
+            '</div>' +
+            '<div class="flex items-center gap-1">' + [[14, '2 minggu'], [35, '5 minggu'], [90, '3 bulan']].map(function (z) {
+              return '<button type="button" onclick="setGanttZoom(' + z[0] + ')" class="px-3 py-1.5 rounded-xl text-[11px] font-bold ' + (days === z[0] ? 'brand-gradient text-white' : 'app-subtle border') + '">' + z[1] + '</button>';
+            }).join('') + '</div>' +
+          '</div>' +
+          (rows.length ? (
+          '<div class="gantt-wrap">' +
+            '<div class="flex" style="min-width:' + (leftW + width) + 'px">' +
+              '<div class="shrink-0 border-r app-surface sticky left-0 z-10" style="width:' + leftW + 'px;border-color: var(--border-color);">' +
+                '<div class="h-14 border-b flex items-end px-3 pb-2 text-[10px] font-bold uppercase tracking-wider opacity-60" style="border-color: var(--border-color);">Tugas / Proyek</div>' +
+                leftRows.join('') +
+              '</div>' +
+              '<div class="relative" style="width:' + width + 'px">' +
+                '<div class="relative h-14 border-b" style="border-color: var(--border-color);">' +
+                  '<div class="relative h-6">' + monthHead + '</div>' +
+                  '<div class="relative h-8">' + dayHead + '</div>' +
+                '</div>' +
+                '<div class="gantt-grid">' + vlines + todayLine + barRows.join('') + '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>') : '<div class="p-8 text-center text-xs opacity-70">Tidak ada tugas pada rentang tanggal ini.</div>') +
+          '<div class="p-3 text-[10px] opacity-75 flex flex-wrap gap-x-4 gap-y-1 border-t" style="border-color: var(--border-color);">' +
+            '<span>Batang = tanggal mulai → target selesai; bagian pekat = progres.</span><span>Proyek mencakup rentang seluruh sub-tugasnya.</span>' +
+            '<span class="text-rose-600 font-bold">Garis merah = hari ini; bingkai merah = lewat tenggat.</span>' +
+            (hidden > 0 ? '<span>' + hidden + ' tugas di luar rentang ini.</span>' : '') +
+          '</div>' +
+        '</div>';
+    }
+
+    // ------------------------- POPUP PRIORITAS TINGGI -------------------------
+    var hpPendingIds = [];
+    function hpSeenKey() { return 'tm_hp_seen_' + (currentUser ? currentUser.username : ''); }
+    function checkHighPriorityPopup() {
+      if (!currentUser) return;
+      const modal = document.getElementById('modal-high-priority');
+      if (!modal || !modal.classList.contains('hidden')) return;
+      let seen = [];
+      try { seen = JSON.parse(localStorage.getItem(hpSeenKey()) || '[]'); } catch (e) { seen = []; }
+      const cutoff = isoAdd(localIsoDate(0), -30);
+      const items = notificationsList.filter(function (n) {
+        return n.kategori === 'high_priority' && n.recipient_username === currentUser.username &&
+          seen.indexOf(n.notif_id) === -1 && String(n.created_at || '').slice(0, 10) >= cutoff;
+      });
+      if (!items.length) return;
+      hpPendingIds = items.map(function (n) { return n.notif_id; });
+      document.getElementById('hp-list').innerHTML = items.map(function (n) {
+        const t = findTask(n.target_id);
+        return '<div class="p-3.5 rounded-2xl border border-rose-400/50 bg-rose-500/5 space-y-1.5">' +
+          '<div class="font-extrabold text-xs">' + escapeHtml(t ? t.perihal : n.message) + '</div>' +
+          '<div class="text-[11px] opacity-80">' + escapeHtml(n.title.replace('[PRIORITAS TINGGI] ', '')) + ' • dari ' + escapeHtml(n.actor_name || n.actor_nama || '-') +
+            (t && t.target_selesai ? ' • target <strong>' + escapeHtml(fmtTanggal(t.target_selesai, true)) + '</strong>' : '') + '</div>' +
+          (t ? '<button type="button" onclick="dismissHighPriorityPopup(); openDetailModal(\'' + escapeHtml(t.disp_id) + '\')" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-[11px] font-bold">Buka Tugas</button>' : '') +
+        '</div>';
+      }).join('');
+      openModal('modal-high-priority');
+    }
+    function dismissHighPriorityPopup() {
+      let seen = [];
+      try { seen = JSON.parse(localStorage.getItem(hpSeenKey()) || '[]'); } catch (e) { seen = []; }
+      seen = seen.concat(hpPendingIds).slice(-300);
+      try { localStorage.setItem(hpSeenKey(), JSON.stringify(seen)); } catch (e) {}
+      hpPendingIds = [];
+      closeModal('modal-high-priority');
+    }
+
+    // --------------------- ANALISIS BEBAN KERJA PER UNIT ---------------------
+    var workloadLevel = 'person';
+    const WORKLOAD_LEVEL_TABS = [['person', 'Per Pegawai'], ['e4', 'Per Tim (Eselon IV)'], ['e3', 'Per Area (Eselon III)'], ['e2', 'Per Eselon II']];
+    function setWorkloadLevel(lv) {
+      workloadLevel = lv;
+      renderWorkloadAnalysis();
+    }
+    function renderWorkloadLevelTabs() {
+      const el = document.getElementById('workload-level-tabs');
+      if (!el) return;
+      const avail = WORKLOAD_LEVEL_TABS.filter(function (t) {
+        if (t[0] === 'person') return true;
+        const n = Number(t[0].slice(1));
+        return orgUnits.some(function (u) { return u.eselon === n; });
+      });
+      if (!avail.some(function (t) { return t[0] === workloadLevel; })) workloadLevel = 'person';
+      el.innerHTML = avail.map(function (t) {
+        return '<button type="button" onclick="setWorkloadLevel(\'' + t[0] + '\')" class="px-3 py-1.5 rounded-xl text-[11px] font-bold ' +
+          (workloadLevel === t[0] ? 'brand-gradient text-white shadow' : 'app-subtle border') + '">' + t[1] + '</button>';
+      }).join('');
+    }
+    function renderWorkloadUnits() {
+      const n = Number(workloadLevel.slice(1));
+      const scope = activePageScope();
+      const units = orgUnits.filter(function (u) { return u.eselon === n && (n !== 4 || !scope || scope[u.id]); });
+      const tasks = n === 4 ? getScopedDisposisi(true) : disposisiList;
+      const users = allUsers.filter(function (u) { return String(u.status || 'Aktif') === 'Aktif' && u.unit_id; });
+      const today = localIsoDate(0);
+      const rows = units.map(function (unit) {
+        const sub = unitSubtreeIds(unit.id);
+        const members = users.filter(function (u) { return sub[u.unit_id]; });
+        const wl = computeWorkload(members, tasks);
+        const names = {};
+        members.forEach(function (u) { names[u.username] = true; });
+        const unitTasks = tasks.filter(function (d) { return [d.lead_username].concat(d.pic_usernames || []).some(function (p) { return names[p]; }); });
+        const active = unitTasks.filter(isActiveTask);
+        const finished = unitTasks.filter(function (d) { return d.status === 'Done' || d.status === 'Close'; }).length;
+        const score = wl.rows.reduce(function (a, r) { return a + r.score; }, 0);
+        return {
+          unit: unit, members: members.length, score: score, perHead: members.length ? score / members.length : 0,
+          active: active.length, overdue: active.filter(function (d) { return d.target_selesai && d.target_selesai < today; }).length,
+          high: active.filter(function (d) { return d.prioritas === 'High'; }).length,
+          completion: unitTasks.length ? Math.round(finished / unitTasks.length * 100) : null,
+          overloaded: wl.rows.filter(function (r) { return r.level === 'overload'; }).length,
+          idle: wl.rows.filter(function (r) { return r.level === 'idle'; }).length
+        };
+      }).filter(function (r) { return r.members > 0; }).sort(function (a, b) { return b.perHead - a.perHead; });
+
+      const el = document.getElementById('workload-unit-list');
+      const avg = rows.length ? rows.reduce(function (a, r) { return a + r.perHead; }, 0) / rows.length : 0;
+      const maxPer = Math.max(1, Math.max.apply(null, rows.map(function (r) { return r.perHead; }).concat([0])));
+      el.innerHTML = rows.length ? rows.map(function (r) {
+        const ratio = avg > 0 ? r.perHead / avg : 0;
+        const lv = r.active === 0 ? WORKLOAD_LEVELS.idle : (ratio >= 1.5 ? WORKLOAD_LEVELS.overload : (ratio >= 1.2 ? WORKLOAD_LEVELS.high : (ratio <= 0.5 ? WORKLOAD_LEVELS.available : WORKLOAD_LEVELS.balanced)));
+        return '<button type="button" onclick="drillWorkloadUnit(\'' + escapeHtml(r.unit.id) + '\')" class="w-full text-left p-3 rounded-2xl app-subtle border hover:shadow transition space-y-2">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<div class="min-w-0"><div class="font-bold text-xs truncate">' + escapeHtml(r.unit.nama_unit) + '</div>' +
+            '<div class="text-[10px] opacity-65 truncate">' + (r.unit.kepala_nama ? 'Kepala: ' + escapeHtml(r.unit.kepala_nama) + ' • ' : '') + r.members + ' pegawai</div></div>' +
+            '<div class="flex items-center gap-1.5 shrink-0"><span class="text-sm font-extrabold">' + r.perHead.toFixed(1) + '</span><span class="text-[10px] opacity-60">skor/orang</span>' +
+            '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-bold ' + lv.cls + '">' + lv.label + '</span></div>' +
+          '</div>' +
+          '<div class="relative w-full h-2.5 rounded-full app-surface overflow-hidden">' +
+            '<div class="h-full brand-gradient rounded-full" style="width:' + (r.perHead / maxPer * 100) + '%"></div>' +
+            '<div class="absolute top-0 bottom-0 w-0.5 bg-slate-500" style="left:' + (avg / maxPer * 100) + '%"></div>' +
+          '</div>' +
+          '<div class="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center text-[10px]">' +
+            [[r.active, 'aktif'], [r.high, 'High'], [r.overdue, 'lewat tenggat'], [r.completion === null ? '-' : r.completion + '%', 'selesai'], [r.overloaded, 'overload'], [r.idle, 'tanpa tugas']].map(function (k, i) {
+              return '<div><div class="text-sm font-extrabold ' + ((i === 2 && k[0]) || (i === 4 && k[0]) ? 'text-rose-600' : '') + '">' + k[0] + '</div><div class="opacity-65">' + k[1] + '</div></div>';
+            }).join('') +
+          '</div>' +
+        '</button>';
+      }).join('') : '<div class="text-xs opacity-70">Belum ada unit dengan pegawai pada tingkat ini.</div>';
+
+      const ins = document.getElementById('workload-insights');
+      const items = [];
+      if (rows.length >= 2) {
+        const hi = rows[0], lo = rows[rows.length - 1];
+        if (lo.perHead > 0 && hi.perHead / lo.perHead >= 1.5) {
+          items.push('<div class="p-3 rounded-xl border border-amber-400/60 bg-amber-400/10"><div class="font-bold mb-0.5">Beban antar unit timpang</div><div class="opacity-85">' + escapeHtml(hi.unit.nama_unit) + ' ' + hi.perHead.toFixed(1) + '/orang vs ' + escapeHtml(lo.unit.nama_unit) + ' ' + lo.perHead.toFixed(1) + '/orang. Arahkan penugasan berikutnya ke ' + escapeHtml(lo.unit.nama_unit) + '.</div></div>');
+        }
+      }
+      rows.filter(function (r) { return r.overdue > 0; }).slice(0, 3).forEach(function (r) {
+        items.push('<div class="p-3 rounded-xl border border-rose-400/60 bg-rose-500/10"><div class="font-bold mb-0.5">' + escapeHtml(r.unit.nama_unit) + '</div><div class="opacity-85">' + r.overdue + ' tugas lewat tenggat' + (r.overloaded ? ', ' + r.overloaded + ' pegawai overload' : '') + '.</div></div>');
+      });
+      if (!items.length) items.push('<div class="p-3 rounded-xl border border-emerald-400/60 bg-emerald-500/10"><div class="font-bold mb-0.5">Beban antar unit relatif seimbang</div><div class="opacity-85">Klik sebuah unit untuk melihat rincian per pegawai.</div></div>');
+      ins.innerHTML = '<div class="text-[11px] opacity-70">Skor/orang = total bobot tugas aktif anggota (High 3 · Medium 2 · Low 1, +1 Lead, +2 lewat tenggat) dibagi jumlah pegawai. Garis = rata-rata antar unit.</div>' + items.join('');
+    }
+    function drillWorkloadUnit(unitId) {
+      const u = unitById(unitId);
+      if (!u) return;
+      if (u.eselon === 4) {
+        workloadTeamFilter = unitId;
+      } else if (u.eselon === 3 && orgAccess && (orgAccess.page_unit_ids || []).indexOf(unitId) > -1) {
+        changeActivePage(unitId);
+        workloadTeamFilter = 'ALL';
+      } else {
+        workloadLevel = u.eselon === 2 ? 'e3' : 'e4';
+        renderWorkloadAnalysis();
+        return;
+      }
+      workloadLevel = 'person';
+      renderWorkloadAnalysis();
+    }
+
+    // ------------------------------- KALEIDOSKOP -------------------------------
+    function kalPeriodOptions() {
+      const years = {};
+      const now = localIsoDate(0);
+      years[now.slice(0, 4)] = true;
+      disposisiList.forEach(function (d) { const y = String(d.updated_at || d.created_at || '').slice(0, 4); if (/^\d{4}$/.test(y)) years[y] = true; });
+      galleryList.forEach(function (g) { const y = String(g.tanggal_momen || '').slice(0, 4); if (/^\d{4}$/.test(y)) years[y] = true; });
+      const opts = [];
+      Object.keys(years).sort().reverse().forEach(function (y) {
+        opts.push([y + '-01-01|' + y + '-12-31', 'Tahun ' + y]);
+        opts.push([y + '-01-01|' + y + '-06-30', 'Semester I ' + y]);
+        opts.push([y + '-07-01|' + y + '-12-31', 'Semester II ' + y]);
+        ['I', 'II', 'III', 'IV'].forEach(function (q, i) {
+          const m1 = String(i * 3 + 1).padStart(2, '0');
+          const end = isoAdd(isoOf(new Date(Number(y), i * 3 + 3, 1)), -1);
+          opts.push([y + '-' + m1 + '-01|' + end, 'Triwulan ' + q + ' ' + y]);
+        });
+      });
+      const m0 = now.slice(0, 7) + '-01';
+      opts.splice(1, 0, [m0 + '|' + isoAdd(isoOf(new Date(Number(now.slice(0, 4)), Number(now.slice(5, 7)), 1)), -1), BULAN_ID[Number(now.slice(5, 7)) - 1] + ' ' + now.slice(0, 4)]);
+      return opts;
+    }
+    function renderKaleidoskopControls() {
+      const pSel = document.getElementById('kal-period');
+      const sSel = document.getElementById('kal-scope');
+      if (!pSel.options.length) {
+        pSel.innerHTML = kalPeriodOptions().map(function (o) { return '<option value="' + o[0] + '">' + escapeHtml(o[1]) + '</option>'; }).join('');
+      }
+      const cur = sSel.value || 'page';
+      const page = unitById(activePageUnitId);
+      sSel.innerHTML = '<option value="page">' + escapeHtml(page ? page.nama_unit : 'Seluruh cakupan saya') + '</option>' +
+        teamUnitsForFilter().map(function (u) { return '<option value="' + escapeHtml(u.id) + '">' + escapeHtml(u.nama_unit) + '</option>'; }).join('') +
+        '<option value="me">Kontribusi saya</option>';
+      sSel.value = cur;
+      if (sSel.value !== cur) sSel.value = 'page';
+    }
+    function isImageUrl(url, type) {
+      return /^image\//.test(type || '') || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(url || '');
+    }
+    function kalData() {
+      const pv = document.getElementById('kal-period').value.split('|');
+      const from = pv[0], to = pv[1];
+      const scope = document.getElementById('kal-scope').value || 'page';
+      const me = currentUser.username;
+      let tasks = getScopedDisposisi().filter(function (d) { return !d.is_rahasia && !d._redacted; });
+      let members = null;
+      if (scope === 'me') tasks = tasks.filter(function (d) { return isAssigneeOf(d, me); });
+      else if (scope !== 'page') {
+        tasks = tasks.filter(function (d) { return taskInUnit(d, scope); });
+        const sub = unitSubtreeIds(scope);
+        members = allUsers.filter(function (u) { return sub[u.unit_id]; });
+      }
+      const inP = function (iso) { iso = String(iso || '').slice(0, 10); return iso && iso >= from && iso <= to; };
+      const finished = tasks.filter(function (d) { return (d.status === 'Close' || d.status === 'Done') && inP(d.updated_at || d.target_selesai); });
+      const activeInP = tasks.filter(function (d) { return taskStart(d) <= to && taskEnd(d) >= from; });
+      const meetings = tasks.filter(function (d) { return d.jenis_naskah === 'Undangan' && inP(d.rapat_tanggal || d.tanggal_nd); });
+      const projects = activeInP.filter(function (d) { return d.is_proyek; });
+      const resultImgs = [];
+      const resultFiles = [];
+      tasks.forEach(function (d) {
+        (d.hasil || []).forEach(function (h) {
+          if (!inP(h.at)) return;
+          if (isImageUrl(h.url, h.type)) resultImgs.push({ url: h.url, caption: h.caption || d.perihal, date: String(h.at).slice(0, 10), task: d });
+          else resultFiles.push(h);
+        });
+      });
+      let memberNames = null;
+      if (members) { memberNames = {}; members.forEach(function (u) { memberNames[String(u.nama_lengkap).toLowerCase()] = true; }); }
+      const photos = galleryList.filter(function (g) {
+        if (!inP(g.tanggal_momen || g.created_at) || !g.image_url) return false;
+        if (scope === 'me') return String(g.uploaded_by || '').toLowerCase() === String(currentUser.nama_lengkap).toLowerCase();
+        if (memberNames) return !!memberNames[String(g.uploaded_by || '').toLowerCase()];
+        return true;
+      }).map(function (g) {
+        return { url: g.image_url, caption: g.judul, desc: g.deskripsi || g.cerita || '', date: String(g.tanggal_momen || g.created_at).slice(0, 10), kategori: g.kategori };
+      });
+      const productRe = /(prototype|prototipe|produk|aplikasi|dashboard|sistem|mvp|demo|platform|katalog|model)/i;
+      const products = activeInP.concat(finished).filter(function (d, i, arr) { return arr.indexOf(d) === i; }).filter(function (d) {
+        return !d.parent_id && (d.is_proyek || productRe.test((d.tags || []).join(' ') + ' ' + d.perihal) || (d.hasil || []).some(function (h) { return isImageUrl(h.url, h.type); }));
+      }).slice(0, 9);
+      const contrib = {};
+      finished.forEach(function (d) {
+        (d.pic_usernames || []).forEach(function (p) {
+          if (members && !members.some(function (u) { return u.username === p; })) return;
+          contrib[p] = contrib[p] || { u: p, n: 0, stars: 0 };
+          contrib[p].n++;
+          contrib[p].stars += Number(d.rating || d.rating_bintang || 0);
+        });
+      });
+      const topContrib = Object.keys(contrib).map(function (k) { return contrib[k]; }).sort(function (a, b) { return b.n - a.n || b.stars - a.stars; }).slice(0, 6);
+      return { from: from, to: to, scope: scope, tasks: tasks, finished: finished, activeInP: activeInP, meetings: meetings, projects: projects,
+        photos: photos, resultImgs: resultImgs, resultFiles: resultFiles, products: products, topContrib: topContrib };
+    }
+    function renderKaleidoskop() {
+      if (!currentUser) return;
+      renderKaleidoskopControls();
+      const k = kalData();
+      const pSel = document.getElementById('kal-period');
+      const periodLabel = pSel.options[pSel.selectedIndex] ? pSel.options[pSel.selectedIndex].text : '';
+      const sSel = document.getElementById('kal-scope');
+      const scopeLabel = sSel.options[sSel.selectedIndex] ? sSel.options[sSel.selectedIndex].text : '';
+      const customTitle = document.getElementById('kal-title').value.trim();
+      const allImgs = k.photos.concat(k.resultImgs);
+      const coverImgs = allImgs.slice(0, 4);
+      const people = {};
+      k.activeInP.forEach(function (d) { (d.pic_usernames || []).forEach(function (p) { people[p] = true; }); });
+
+      const tile = function (num, label, sub, accent) {
+        return '<div class="app-surface border rounded-2xl p-4 text-center shadow-sm"><div class="text-3xl font-black" style="color:' + accent + '">' + num + '</div>' +
+          '<div class="text-xs font-bold mt-1">' + label + '</div><div class="text-[10px] opacity-60">' + sub + '</div></div>';
+      };
+      const sectionHead = function (no, title, sub) {
+        return '<div class="flex items-end gap-3 mb-4"><div class="text-4xl font-black brand-gradient bg-clip-text text-transparent leading-none">' + no + '</div>' +
+          '<div><h3 class="text-lg font-extrabold leading-tight">' + title + '</h3><div class="text-xs opacity-65">' + sub + '</div></div></div>';
+      };
+      const imgOrPlaceholder = function (url, title, cls) {
+        return url
+          ? '<img src="' + escapeHtml(url) + '" alt="' + escapeHtml(title) + '" loading="lazy" class="' + cls + ' object-cover" />'
+          : '<div class="' + cls + ' brand-gradient flex items-center justify-center text-white text-2xl font-black">' + escapeHtml(getInitials(title)) + '</div>';
+      };
+      const firstImg = function (d) {
+        const h = (d.hasil || []).filter(function (x) { return isImageUrl(x.url, x.type); }).slice(-1)[0];
+        return h ? h.url : '';
+      };
+
+      // 1. Sampul
+      let html = '<section class="kal-section kal-hero rounded-3xl text-white overflow-hidden shadow-xl">' +
+        '<div class="grid grid-cols-1 md:grid-cols-5">' +
+          '<div class="md:col-span-3 p-7 sm:p-10 flex flex-col justify-between gap-8 min-h-[300px]">' +
+            '<div class="text-[11px] font-bold uppercase tracking-[0.3em] opacity-80">Laporan Kaleidoskop</div>' +
+            '<div><h2 class="text-3xl sm:text-5xl font-black leading-[1.05]">' + escapeHtml(customTitle || ('Kaleidoskop ' + periodLabel)) + '</h2>' +
+            '<div class="mt-3 text-sm sm:text-base font-semibold opacity-90">' + escapeHtml(scopeLabel) + '</div>' +
+            '<div class="mt-1 text-xs opacity-75">' + fmtTanggal(k.from, true) + ' – ' + fmtTanggal(k.to, true) + '</div></div>' +
+            '<div class="text-[11px] opacity-70">Disusun ' + fmtTanggalPanjang(localIsoDate(0)) + ' • from idea to impact</div>' +
+          '</div>' +
+          '<div class="md:col-span-2 kal-mosaic grid grid-cols-2 grid-rows-2 gap-1 p-1 min-h-[220px]">' +
+            [0, 1, 2, 3].map(function (i) {
+              const im = coverImgs[i];
+              return im ? '<div class="overflow-hidden rounded-xl"><img src="' + escapeHtml(im.url) + '" alt="' + escapeHtml(im.caption) + '" /></div>'
+                : '<div class="rounded-xl bg-white/10 flex items-center justify-center text-3xl opacity-60">' + ['📸', '🚀', '🤝', '🏆'][i] + '</div>';
+            }).join('') +
+          '</div>' +
+        '</div></section>';
+
+      // 2. Angka kunci
+      html += '<section class="kal-section">' + sectionHead('01', 'Angka Kunci', 'Ringkasan capaian sepanjang periode') +
+        '<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">' +
+          tile(k.finished.length, 'Tugas Tuntas', 'Done & Close', '#059669') +
+          tile(k.projects.length, 'Proyek', 'berjalan di periode ini', '#7c3aed') +
+          tile(k.meetings.length, 'Rapat & Undangan', 'dihadiri/ditindaklanjuti', '#0284c7') +
+          tile(k.photos.length + k.resultImgs.length, 'Dokumentasi', 'foto kegiatan & hasil', '#db2777') +
+          tile(k.resultFiles.length + k.resultImgs.length, 'Hasil Kerja', 'file terunggah', '#d97706') +
+          tile(Object.keys(people).length, 'Kontributor', 'pegawai terlibat', '#0f766e') +
+        '</div></section>';
+
+      // 3. Linimasa per bulan
+      const months = [];
+      let mCur = k.from.slice(0, 7);
+      while (mCur <= k.to.slice(0, 7) && months.length < 24) {
+        months.push(mCur);
+        const dt = parseIso(mCur + '-01');
+        dt.setMonth(dt.getMonth() + 1);
+        mCur = isoOf(dt).slice(0, 7);
+      }
+      const monthBlocks = months.map(function (m) {
+        const done = k.finished.filter(function (d) { return String(d.updated_at || d.target_selesai).slice(0, 7) === m; })
+          .sort(function (a, b) { return (b.is_proyek ? 2 : 0) + (firstImg(b) ? 1 : 0) - ((a.is_proyek ? 2 : 0) + (firstImg(a) ? 1 : 0)); });
+        const pics = k.photos.filter(function (p) { return p.date.slice(0, 7) === m; }).concat(k.resultImgs.filter(function (p) { return p.date.slice(0, 7) === m; }));
+        const meet = k.meetings.filter(function (d) { return String(d.rapat_tanggal || d.tanggal_nd).slice(0, 7) === m; }).length;
+        if (!done.length && !pics.length && !meet) return '';
+        const dt = parseIso(m + '-01');
+        return '<div class="kal-section relative pl-8 pb-6">' +
+          '<div class="absolute left-[11px] top-2 bottom-0 w-0.5 bg-gradient-to-b from-sky-500 to-teal-500 opacity-40"></div>' +
+          '<div class="absolute left-0 top-0.5 w-6 h-6 rounded-full brand-gradient ring-4 ring-sky-500/15"></div>' +
+          '<div class="flex flex-wrap items-baseline gap-x-3 mb-3"><h4 class="text-base font-extrabold">' + BULAN_ID[dt.getMonth()] + ' ' + dt.getFullYear() + '</h4>' +
+            '<span class="text-[11px] opacity-65">' + done.length + ' tugas tuntas • ' + meet + ' rapat • ' + pics.length + ' dokumentasi</span></div>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">' +
+            pics.slice(0, 3).map(function (p) {
+              return '<figure class="kal-photo app-surface border rounded-2xl overflow-hidden shadow-sm">' + imgOrPlaceholder(p.url, p.caption, 'w-full h-40') +
+                '<figcaption class="p-3"><div class="text-xs font-bold line-clamp-2">' + escapeHtml(p.caption || '') + '</div><div class="text-[10px] opacity-60 mt-0.5">' + fmtTanggal(p.date, true) + (p.kategori ? ' • ' + escapeHtml(p.kategori) : '') + '</div></figcaption></figure>';
+            }).join('') +
+            done.slice(0, 6 - Math.min(3, pics.length)).map(function (d) {
+              return '<div class="app-surface border rounded-2xl p-3.5 shadow-sm space-y-1.5">' +
+                '<div class="flex flex-wrap gap-1">' + (d.is_proyek ? '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-violet-600 text-white">PROYEK</span>' : '') +
+                '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-600 text-white">TUNTAS</span>' +
+                (Number(d.rating || 0) ? '<span class="text-[11px] text-amber-500">' + '★'.repeat(Number(d.rating)) + '</span>' : '') + '</div>' +
+                '<div class="text-xs font-bold leading-snug line-clamp-2">' + escapeHtml(d.perihal) + '</div>' +
+                '<div class="text-[10px] opacity-65 line-clamp-1">' + escapeHtml((d.pic_usernames || []).map(userDisplayName).join(', ')) + '</div>' +
+              '</div>';
+            }).join('') +
+          '</div></div>';
+      }).join('');
+      html += '<section>' + sectionHead('02', 'Linimasa Kegiatan', 'Sorotan kegiatan, dokumentasi, dan tugas yang dituntaskan setiap bulan') +
+        (monthBlocks || '<div class="text-xs opacity-70 app-surface border rounded-2xl p-6">Belum ada kegiatan tercatat pada periode ini.</div>') + '</section>';
+
+      // 4. Produk & Prototipe
+      html += '<section class="kal-section">' + sectionHead('03', 'Produk, Prototipe & Proyek', 'Karya yang dihasilkan atau sedang dibangun') +
+        (k.products.length ? '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">' + k.products.map(function (d) {
+          const prog = effectiveProgress(d);
+          return '<article class="kal-photo app-surface border rounded-3xl overflow-hidden shadow-sm flex flex-col">' + imgOrPlaceholder(firstImg(d), d.perihal, 'w-full h-44') +
+            '<div class="p-4 space-y-2 flex-1 flex flex-col">' +
+              '<div class="flex flex-wrap gap-1">' + (d.is_proyek ? '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-violet-600 text-white">PROYEK</span>' : '') +
+                (d.tags || []).slice(0, 3).map(function (t) { return '<span class="px-2 py-0.5 rounded-full text-[9px] font-bold app-subtle border">' + escapeHtml(t) + '</span>'; }).join('') + '</div>' +
+              '<h4 class="text-sm font-extrabold leading-snug">' + escapeHtml(d.perihal) + '</h4>' +
+              (d.isi_nd ? '<p class="text-[11px] opacity-75 line-clamp-3">' + escapeHtml(d.isi_nd) + '</p>' : '') +
+              '<div class="mt-auto pt-2 space-y-1"><div class="flex justify-between text-[10px] font-semibold opacity-75"><span>' + escapeHtml((d.pic_usernames || []).map(userDisplayName).join(', ')) + '</span><span>' + prog + '%</span></div>' +
+              '<div class="h-1.5 rounded-full app-subtle overflow-hidden"><div class="h-full brand-gradient" style="width:' + prog + '%"></div></div></div>' +
+            '</div></article>';
+        }).join('') + '</div>' : '<div class="text-xs opacity-70 app-surface border rounded-2xl p-6">Tandai tugas sebagai Proyek, beri tag #Prototype / #Produk, atau unggah gambar hasil agar muncul di sini.</div>') +
+        '</section>';
+
+      // 5. Galeri momen
+      html += '<section>' + sectionHead('04', 'Galeri Momen', 'Dokumentasi kegiatan dan hasil kerja') +
+        (allImgs.length ? '<div class="columns-2 md:columns-3 gap-3 space-y-3">' + allImgs.slice(0, 18).map(function (p) {
+          return '<figure class="kal-photo break-inside-avoid rounded-2xl overflow-hidden app-surface border shadow-sm"><img src="' + escapeHtml(p.url) + '" alt="' + escapeHtml(p.caption || '') + '" loading="lazy" class="w-full" />' +
+            '<figcaption class="px-3 py-2 text-[11px]"><span class="font-semibold">' + escapeHtml(p.caption || '') + '</span> <span class="opacity-60">• ' + fmtTanggal(p.date, true) + '</span></figcaption></figure>';
+        }).join('') + '</div>' : '<div class="text-xs opacity-70 app-surface border rounded-2xl p-6">Unggah foto di Galeri atau lampirkan gambar hasil pada tugas untuk mengisi bagian ini.</div>') +
+        '</section>';
+
+      // 6. Apresiasi
+      html += '<section class="kal-section">' + sectionHead('05', 'Apresiasi', 'Kontributor dengan tugas tuntas terbanyak') +
+        (k.topContrib.length ? '<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">' + k.topContrib.map(function (c, i) {
+          const u = allUsers.find(function (x) { return x.username === c.u; }) || { nama_lengkap: c.u };
+          return '<div class="app-surface border rounded-2xl p-4 text-center shadow-sm">' +
+            '<div class="w-14 h-14 mx-auto rounded-2xl overflow-hidden brand-gradient text-white font-black flex items-center justify-center">' +
+              (u.foto_url ? '<img src="' + escapeHtml(u.foto_url) + '" alt="" class="w-full h-full object-cover" />' : escapeHtml(getInitials(u.nama_lengkap))) + '</div>' +
+            '<div class="text-xs font-extrabold mt-2 truncate">' + (i === 0 ? '🏆 ' : '') + escapeHtml(u.nama_lengkap) + '</div>' +
+            '<div class="text-[10px] opacity-65">' + c.n + ' tugas tuntas' + (c.stars ? ' • ' + c.stars + '★' : '') + '</div></div>';
+        }).join('') + '</div>' : '<div class="text-xs opacity-70 app-surface border rounded-2xl p-6">Belum ada tugas tuntas pada periode ini.</div>') +
+        '</section>';
+
+      // 7. Penutup
+      html += '<section class="kal-section kal-hero rounded-3xl text-white p-8 sm:p-10 text-center shadow-xl">' +
+        '<div class="text-[11px] font-bold uppercase tracking-[0.3em] opacity-80">Terima kasih</div>' +
+        '<p class="mt-3 text-lg sm:text-2xl font-extrabold max-w-2xl mx-auto leading-snug">' + k.finished.length + ' tugas tuntas, ' + k.projects.length + ' proyek, dan ' +
+          (k.photos.length + k.resultImgs.length) + ' momen terdokumentasi — dari ide menjadi dampak.</p>' +
+        '<div class="mt-3 text-xs opacity-75">' + escapeHtml(scopeLabel) + ' • ' + escapeHtml(periodLabel) + '</div>' +
+      '</section>';
+
+      document.getElementById('kal-report').innerHTML = html;
+    }
+    function printKaleidoskop() {
+      document.body.classList.add('print-kal');
+      const done = function () { document.body.classList.remove('print-kal'); window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      setTimeout(function () { window.print(); }, 50);
     }
 
     // =========================================================================
@@ -6472,7 +7825,7 @@
     }
 
     function getInitials(name) {
-      const parts = String(name || 'EA').trim().split(/\s+/);
+      const parts = String(name || 'TM').trim().split(/\s+/);
       if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
       return (parts[0][0] + parts[1][0]).toUpperCase();
     }

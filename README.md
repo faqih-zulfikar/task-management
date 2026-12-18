@@ -1,6 +1,6 @@
 # Task Management: From Idea to Impact
 
-Aplikasi disposisi naskah dinas, penugasan tim, Hall of Fame, dan galeri untuk Bidang Enterprise Architecture. Ini versi pindahan dari Google Apps Script + Google Sheets.
+Aplikasi disposisi naskah dinas, penugasan tim, Hall of Fame, dan galeri. Bisa dipakai banyak tim dalam satu hirarki Eselon I–IV. Ini versi pindahan dari Google Apps Script + Google Sheets.
 
 | Bagian | Tempat |
 |---|---|
@@ -10,6 +10,27 @@ Aplikasi disposisi naskah dinas, penugasan tim, Hall of Fame, dan galeri untuk B
 | Lampiran PDF dan foto | Supabase Storage, bucket `task-files` |
 
 Halaman memanggil `https://<project-ref>.supabase.co/functions/v1/task-api/<fungsi>`. Nama fungsi dan bentuk jawabannya sama dengan versi Apps Script, jadi tampilan tidak perlu diubah.
+
+## Fitur utama
+
+- **My Task**: tugas yang ditugaskan ke Anda, tugas yang Anda berikan, dan task pribadi. Tampil per hari atau minggu dan dikelompokkan menjadi terlambat, jatuh tempo, dan menunggu reviu.
+- **Disposisi & Tugas**: Kanban, Daftar, Kalender, dan Gantt chart. Bisa disaring per tim (Eselon IV), jenis, ditugaskan ke saya atau saya berikan, proyek, dan rahasia.
+- **Proyek**: tugas yang kompleks bisa ditandai sebagai proyek lalu dipecah menjadi sub-tugas (satu tingkat). Progres proyek adalah rata-rata sub-tugasnya.
+- **Progres & hasil**: PIC melaporkan catatan progres dan melampirkan file atau gambar hasil (PDF, gambar, Word, Excel, PowerPoint, maks 8 MB).
+- **Prioritas High**: PIC menerima popup saat membuka aplikasi.
+- **Analisis beban kerja**: per pegawai, per tim (Eselon IV), per area (Eselon III), dan per Eselon II.
+- **Kaleidoskop**: laporan per tahun, semester, triwulan, atau bulan, berisi angka kunci, linimasa kegiatan, produk dan prototipe, galeri momen, serta apresiasi. Bisa dicetak atau disimpan sebagai PDF dari browser.
+
+## Hak akses tugas
+
+| Peran | Melihat | Mengubah |
+|---|---|---|
+| Pemberi tugas (pembuat) dan atasan yang membawahi tugas | Ya | Semua: status termasuk Close, prioritas, tanggal, PIC, catatan disposisi, penilaian bintang, hapus |
+| PIC / Lead | Ya | Status sampai Done, progres, laporan progres dan lampiran hasil, sub-tugas untuk proyeknya |
+| Anggota lain di Eselon III yang sama | Ya | Tidak (hanya melihat) |
+| Tugas **rahasia** | Hanya pemberi tugas dan PIC, termasuk atasan dan Super Admin tidak dapat membuka | Sesuai peran di atas |
+
+Tugas rahasia tetap dihitung dalam analisis beban kerja sebagai "Tugas rahasia" tanpa judul dan isi, dan tidak dimuat di Kaleidoskop. Riwayat perubahan ditulis oleh server, sehingga tidak bisa dipalsukan dari browser.
 
 ## Pemasangan pertama
 

@@ -19,13 +19,16 @@ async function ensureBucket() {
   if (!url || !key) { console.warn('SUPABASE_URL/SUPABASE_SECRET_KEY kosong: bucket Storage dilewati.'); return; }
   const headers = { Authorization: 'Bearer ' + key, apikey: key, 'Content-Type': 'application/json' };
   const body = JSON.stringify({ id: BUCKET, name: BUCKET, public: true, file_size_limit: 8 * 1024 * 1024,
-    allowed_mime_types: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif'] });
+    allowed_mime_types: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation'] });
   const get = await fetch(`${url}/storage/v1/bucket/${BUCKET}`, { headers });
   const res = get.ok
     ? await fetch(`${url}/storage/v1/bucket/${BUCKET}`, { method: 'PUT', headers, body })
     : await fetch(`${url}/storage/v1/bucket`, { method: 'POST', headers, body });
   if (!res.ok) throw new Error('Bucket Storage gagal dibuat: ' + res.status + ' ' + await res.text());
-  console.log(`Bucket Storage "${BUCKET}" siap (publik, maks 8 MB, PDF/gambar).`);
+  console.log(`Bucket Storage "${BUCKET}" siap (publik, maks 8 MB, PDF/gambar/Office).`);
 }
 
 (async () => {

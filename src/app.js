@@ -110,7 +110,7 @@ function cleanCellText_(v) {
 // ===========================================================================
 // AKSES "SHEET"
 // ===========================================================================
-const DATE_COLS = { tanggal_nd: 1, target_selesai: 1, rapat_hari_tanggal: 1, tanggal_momen: 1 };
+const DATE_COLS = { tanggal_nd: 1, target_selesai: 1, rapat_hari_tanggal: 1, tanggal_momen: 1, tanggal_mulai: 1 };
 
 function readRows_(name) {
   return sheet(name).map(r => {
@@ -257,7 +257,11 @@ function hydrateDisposisi(d) {
     pdf_url: String(d.pdf_url || '').trim(), pdf_name: String(d.pdf_name || '').trim(),
     created_by: String(d.created_by || '').trim().toLowerCase(),
     created_at: String(d.created_at || '').trim(), updated_at: String(d.updated_at || '').trim(),
-    unit_id: String(d.unit_id || '').trim()
+    unit_id: String(d.unit_id || '').trim(),
+    tanggal_mulai: formatDateStr(d.tanggal_mulai) || String(d.created_at || '').slice(0, 10) || formatDateStr(d.tanggal_nd),
+    is_rahasia: normalizeBool(d.is_rahasia), is_proyek: normalizeBool(d.is_proyek),
+    parent_id: String(d.parent_id || '').trim(),
+    hasil: safeParseJson(d.hasil_json, []) || [], progres_log: safeParseJson(d.progres_json, []) || []
   };
 }
 
@@ -293,7 +297,8 @@ function getCoreData_() {
       actor_name: String(nt.actor_name || '').trim(), actor_nama: String(nt.actor_name || '').trim(),
       disposisi_id: String(nt.disposisi_id || '').trim(), target_id: String(nt.disposisi_id || '').trim(),
       title: String(nt.title || '').trim(), message: String(nt.message || '').trim(),
-      is_read: normalizeBool(nt.is_read), created_at: String(nt.created_at || '').trim()
+      is_read: normalizeBool(nt.is_read), created_at: String(nt.created_at || '').trim(),
+      kategori: String(nt.kategori || '').trim(), target_type: nt.disposisi_id ? 'disposisi' : ''
     })),
     wallGroups: readRows_('WallGroups').map(g => ({
       id: String(g.id || '').trim(), group_id: String(g.id || '').trim(),
@@ -432,15 +437,47 @@ function isInvolved_(d, uname) {
   return (d.pic_usernames || []).indexOf(uname) > -1 ||
     String(d.lead_username || '').toLowerCase() === uname || String(d.created_by || '').toLowerCase() === uname;
 }
+/**
+ * Tugas biasa terbuka untuk semua anggota Eselon III pemilik tugas, ditambah atasan yang cakupannya mencakup Eselon III itu.
+ * Tugas rahasia hanya untuk pemberi tugas (pembuat) dan yang ditugaskan (PIC/Lead), termasuk bagi atasan dan Super Admin.
+ */
+function canSeeOpenTask_(acc, org, d) {
+  const te3 = taskE3_(org, d);
+  if (!te3) return acc.mode === 'org';
+  if (te3 === acc.e3_unit_id || acc._scope[te3]) return true;
+  if (acc.mode === 'team') return [d.lead_username].concat(d.pic_usernames || []).some(p => !!acc._scope[userUnitId_(org, p)]);
+  return false;
+}
 function canSeeTask_(acc, org, d) {
   if (isInvolved_(d, acc.username)) return true;
+  if (d.is_rahasia) return false;
+  return canSeeOpenTask_(acc, org, d);
+}
+/** Atasan atas tugas: kepala unit / Admin Bidang yang cakupannya mencakup tugas tersebut. */
+function canManageTask_(acc, org, d) {
   if (acc.mode === 'org' || acc.mode === 'e3') {
     const te3 = taskE3_(org, d);
-    if (!te3) return acc.mode === 'org';
-    return !!acc._scope[te3];
+    return te3 ? !!acc._scope[te3] : acc.mode === 'org';
   }
   if (acc.mode === 'team') return [d.lead_username].concat(d.pic_usernames || []).some(p => !!acc._scope[userUnitId_(org, p)]);
   return false;
+}
+const isAssignee_ = (d, u) => (d.pic_usernames || []).indexOf(u) > -1 || d.lead_username === u;
+/** 'manager' (pemberi tugas/atasan), 'assignee' (PIC/Lead), atau 'viewer' (hanya melihat). */
+function taskRole_(ctx, d) {
+  if (d.created_by === ctx.username) return 'manager';
+  if (!d.is_rahasia && canManageTask_(ctx.acc, ctx.org, d)) return 'manager';
+  if (isAssignee_(d, ctx.username)) return 'assignee';
+  return 'viewer';
+}
+/** Versi tersamar tugas rahasia: cukup untuk menghitung beban kerja, tanpa isi. */
+function redactTask_(d) {
+  return {
+    id: d.id, disp_id: d.disp_id, _redacted: true, is_rahasia: true, perihal: 'Tugas rahasia', jenis_naskah: d.jenis_naskah,
+    status: d.status, prioritas: d.prioritas, progress: d.progress, target_selesai: d.target_selesai, tanggal_mulai: d.tanggal_mulai,
+    pic_usernames: d.pic_usernames, lead_username: d.lead_username, unit_id: d.unit_id, created_at: d.created_at, updated_at: d.updated_at,
+    tags: [], instruksi: [], hasil: [], progres_log: [], riwayat_disposisi: []
+  };
 }
 function canSeeUser_(acc, u) {
   if (u.username === acc.username) return true;
@@ -495,7 +532,12 @@ function getSessionContext_(token) {
 
 function buildScopedPayload_(ctx) {
   const { org, acc, core } = ctx;
-  const disposisi = core.disposisi.filter(d => canSeeTask_(acc, org, d)).map(d => Object.assign({}, d, { e3_unit_id: taskE3_(org, d) }));
+  const disposisi = [];
+  core.disposisi.forEach(d => {
+    const extra = { e3_unit_id: taskE3_(org, d) };
+    if (canSeeTask_(acc, org, d)) disposisi.push(Object.assign({}, d, extra, { my_role: taskRole_(ctx, d) }));
+    else if (d.is_rahasia && canSeeOpenTask_(acc, org, d)) disposisi.push(Object.assign(redactTask_(d), extra, { my_role: 'viewer' }));
+  });
   const users = core.users.filter(u => canSeeUser_(acc, u) && !isHiddenAdmin_(u.username)).map(u => {
     const h = headedUnit_(org, u.username);
     return Object.assign({}, u, {
@@ -594,14 +636,15 @@ function createNotifications(items) {
     title: String(it.title || 'Notifikasi').trim(),
     message: String(it.message || '').trim(),
     is_read: false,
-    created_at: String(it.created_at || ts)
+    created_at: String(it.created_at || ts),
+    kategori: String(it.kategori || '').trim().slice(0, 40)
   }));
 }
 
 /** Notifikasi dari klien: pengirim selalu pengguna sesi. */
 function saveNotification(token, notifObj) {
   const ctx = getSessionContext_(token);
-  const n = Object.assign({}, notifObj || {}, { actor_username: ctx.username, actor_name: ctx.me.nama_lengkap });
+  const n = Object.assign({}, notifObj || {}, { actor_username: ctx.username, actor_name: ctx.me.nama_lengkap, kategori: '' });
   if (n.id && findRow_('Notifications', 'id', n.id)) delete n.id;
   if (n.notif_id && findRow_('Notifications', 'id', n.notif_id)) delete n.notif_id;
   createNotifications([n]);
@@ -635,14 +678,27 @@ function assertPicsInScope_(ctx, pics) {
 function createNaskahDinasAndDisposisi(token, payload) {
   const ctx = getSessionContext_(token);
   const data = Object.assign({}, payload || {});
-  const pics = Array.isArray(data.pic_list) ? data.pic_list : (Array.isArray(data.pic_usernames) ? data.pic_usernames : []);
+  const pics = (Array.isArray(data.pic_list) ? data.pic_list : (Array.isArray(data.pic_usernames) ? data.pic_usernames : []))
+    .map(p => String(p || '').trim().toLowerCase()).filter(Boolean);
+  if (!pics.length) throw new AppError('Pilih minimal 1 PIC.');
   const lead0 = String(data.lead_pic || data.lead_username || pics[0] || '').toLowerCase();
-  assertPicsInScope_(ctx, pics.concat(lead0 ? [lead0] : []));
+  if (pics.indexOf(lead0) === -1) pics.unshift(lead0);
+  assertPicsInScope_(ctx, pics);
+
+  // Sub-tugas proyek: induk harus proyek yang boleh dikelola atau dikerjakan pengguna ini.
+  let parent = null;
+  const parentId = String(data.parent_id || '').trim();
+  if (parentId) {
+    parent = ctx.core.disposisi.filter(d => d.id === parentId)[0];
+    if (!parent || !canSeeTask_(ctx.acc, ctx.org, parent)) throw new AppError('Proyek induk tidak ditemukan.');
+    if (taskRole_(ctx, parent) === 'viewer') throw new AppError('Hanya pemberi tugas, atasan, atau PIC proyek yang dapat menambah sub-tugas.');
+    if (parent.parent_id) throw new AppError('Sub-tugas tidak dapat memiliki sub-tugas lagi.');
+  }
 
   const ts = nowIso();
   const actorU = ctx.username;
   const actorName = ctx.me.nama_lengkap || actorU;
-  const unitId = userE3_(ctx.org, ctx.username) || userE3_(ctx.org, lead0) || '';
+  const unitId = parent ? parent.unit_id : (userE3_(ctx.org, ctx.username) || userE3_(ctx.org, lead0) || '');
   const pdfUrl = String(data.pdf_url || '').trim();
   const pdfName = String(data.pdf_name || data.nama_file_pdf || '').trim();
   const kategoriTask = String(data.kategori_task || data.jenis_naskah || 'Nota Dinas').trim();
@@ -653,6 +709,12 @@ function createNaskahDinasAndDisposisi(token, payload) {
   const rapatTempat = String(data.rapat_tempat || data.rapat_tempat_media || '').trim();
   const isiNaskah = String(data.isi_naskah || data.isi_nd || data.isi_ringkas || '').trim();
   const catatanDisp = String(data.catatan_disposisi !== undefined && data.catatan_disposisi !== '' ? data.catatan_disposisi : (data.catatan || '')).trim();
+  const prioritas = ['High', 'Medium', 'Low'].indexOf(String(data.prioritas)) > -1 ? String(data.prioritas) : 'Medium';
+  const rahasia = parent ? parent.is_rahasia : normalizeBool(data.is_rahasia);
+  const proyek = parent ? false : normalizeBool(data.is_proyek);
+  const tanggalMulai = formatDateStr(data.tanggal_mulai) || ts.slice(0, 10);
+  const target = formatDateStr(data.target_selesai) || tanggalMulai;
+  if (target < tanggalMulai) throw new AppError('Target selesai tidak boleh sebelum tanggal mulai.');
 
   let ndId = kategoriTask === 'Non-ND' ? String(data.nd_id || ('NONND-' + Date.now())) : String(data.nd_id || ('ND-' + Date.now() + '-' + randId()));
   let dispId = String(data.disp_id || data.id || ('DSP-' + Date.now() + '-' + randId()));
@@ -673,44 +735,43 @@ function createNaskahDinasAndDisposisi(token, payload) {
   }
 
   const picList = pics;
-  const leadPic = String(data.lead_pic || data.lead_username || (picList[0] || '')).trim();
+  const leadPic = lead0;
   const instruksi = Array.isArray(data.instruksi) ? data.instruksi : (Array.isArray(data.jenis_disposisi) ? data.jenis_disposisi : []);
   const tags = Array.isArray(data.tags) ? data.tags : [];
   const pemberiTugas = String(data.pemberi_tugas || data.disposisi_dari || actorName).trim();
-  const rawRiwayat = Array.isArray(data.riwayat) ? data.riwayat : (Array.isArray(data.riwayat_disposisi) ? data.riwayat_disposisi : []);
-  const riwayat = rawRiwayat.length ? rawRiwayat : [{
+  const riwayat = [{
     timestamp: ts.slice(0, 16).replace('T', ' '), actor: actorName,
-    action: 'Merekam ' + jenisNaskah + ' & mendisposisikan ke ' + picList.join(', ')
+    action: (parent ? 'Menambah sub-tugas proyek "' + parent.perihal + '" untuk ' : (proyek ? 'Membuat proyek untuk ' : 'Merekam ' + jenisNaskah + ' & menugaskan ke ')) +
+      picList.join(', ') + (rahasia ? ' (rahasia)' : '')
   }];
 
   appendRow_('Disposisi', {
     id: dispId, nd_id: ndId, kategori_task: kategoriTask, jenis_naskah: jenisNaskah, kode_referensi: kodeRef,
     perihal: String(data.perihal || '').trim(), pengirim: String(data.pengirim || '').trim(), tujuan: String(data.tujuan || '').trim(),
-    pemberi_tugas: pemberiTugas, tanggal_nd: formatDateStr(data.tanggal_nd), target_selesai: formatDateStr(data.target_selesai),
-    prioritas: String(data.prioritas || 'Medium').trim(), status: String(data.status || 'Not Started').trim(),
-    progress: Number(data.progress) || 0,
+    pemberi_tugas: pemberiTugas, tanggal_nd: formatDateStr(data.tanggal_nd), target_selesai: target,
+    prioritas, status: 'Not Started', progress: 0,
     pic_list_json: JSON.stringify(picList), lead_pic: leadPic, instruksi_json: JSON.stringify(instruksi), tags_json: JSON.stringify(tags),
     isi_naskah: isiNaskah, catatan_disposisi: catatanDisp, catatan: catatanDisp, riwayat_json: JSON.stringify(riwayat),
-    rating_bintang: Number(data.rating_bintang || data.rating || 0) || 0,
-    catatan_evaluasi: String(data.catatan_evaluasi || data.feedback || '').trim(),
+    rating_bintang: 0, catatan_evaluasi: '',
     rapat_hari_tanggal: rapatDate, rapat_waktu: rapatTime, rapat_tempat: rapatTempat,
     rapat_link: String(data.rapat_link || '').trim(), rapat_agenda: String(data.rapat_agenda || '').trim(),
     rapat_pimpinan: String(data.rapat_pimpinan || '').trim(), rapat_cp: String(data.rapat_cp || '').trim(),
-    pdf_url: pdfUrl, pdf_name: pdfName, created_by: actorU, created_at: ts, updated_at: ts, unit_id: unitId
+    pdf_url: pdfUrl, pdf_name: pdfName, created_by: actorU, created_at: ts, updated_at: ts, unit_id: unitId,
+    tanggal_mulai: tanggalMulai, is_rahasia: rahasia, is_proyek: proyek, parent_id: parent ? parent.id : '',
+    hasil_json: '[]', progres_json: '[]'
   });
 
   const notifs = [];
+  const label = rahasia ? 'Tugas rahasia' : String(data.perihal || '').trim();
   picList.forEach(u => {
-    const cleanPic = String(u || '').toLowerCase();
-    if (cleanPic && cleanPic !== actorU) {
-      notifs.push({
-        recipient_username: cleanPic, actor_username: actorU, actor_name: actorName, disposisi_id: dispId,
-        title: (cleanPic === leadPic.toLowerCase() ? '[Lead PIC] ' : '') + (kodeRef || jenisNaskah),
-        message: 'Tugas baru: ' + String(data.perihal || '').trim()
-      });
-    }
+    if (u === actorU) return;
+    notifs.push({
+      recipient_username: u, actor_username: actorU, actor_name: actorName, disposisi_id: dispId,
+      title: (prioritas === 'High' ? '[PRIORITAS TINGGI] ' : '') + (u === leadPic ? '[Lead PIC] ' : '') + (proyek ? 'Proyek baru' : (kodeRef || 'Tugas baru')),
+      message: label + ' • target ' + target, kategori: prioritas === 'High' ? 'high_priority' : 'task'
+    });
   });
-  if (jenisNaskah === 'Undangan' || rapatDate || rapatTime) {
+  if (!rahasia && (jenisNaskah === 'Undangan' || rapatDate || rapatTime)) {
     getSpvAndAssignedLeads(readRows_('Users'), picList, leadPic).forEach(u => {
       if (u && u !== actorU) {
         notifs.push({
@@ -729,51 +790,195 @@ function getTaskContext_(token, taskId) {
   const id = String(taskId || '').trim();
   const ctx = getSessionContext_(token);
   const task = ctx.core.disposisi.filter(d => d.id === id)[0];
-  if (!task) throw new AppError('Data disposisi tidak ditemukan.');
+  if (!task) throw new AppError('Data tugas tidak ditemukan.');
   if (!canSeeTask_(ctx.acc, ctx.org, task)) throw new AppError('Anda tidak memiliki akses ke tugas ini.');
   ctx.task = task;
+  ctx.role = taskRole_(ctx, task);
   return ctx;
 }
 
+const STATUSES = ['Not Started', 'In Progress', 'Done', 'Close'];
+const tsShort_ = () => nowIso().slice(0, 16).replace('T', ' ');
+function pushRiwayat_(row, actor, action) {
+  const list = safeParseJson(row.riwayat_json, []) || [];
+  list.push({ timestamp: tsShort_(), actor, action });
+  row.riwayat_json = JSON.stringify(list.slice(-200));
+}
+function notifyTask_(ctx, task, recipients, title, message, kategori) {
+  const seen = {};
+  createNotifications(recipients.map(u => String(u || '').toLowerCase()).filter(u => {
+    if (!u || u === ctx.username || seen[u]) return false;
+    seen[u] = true;
+    return true;
+  }).map(u => ({
+    recipient_username: u, actor_username: ctx.username, actor_name: ctx.me.nama_lengkap,
+    disposisi_id: task.id, title, message: task.is_rahasia ? 'Tugas rahasia' : message, kategori: kategori || 'task'
+  })));
+}
+
+/**
+ * Pemberi tugas & atasan: semua isian (status, target, prioritas, PIC, catatan disposisi, penilaian).
+ * PIC/Lead: status sampai Done dan progres saja; catatan progres & hasil lewat addTaskProgress.
+ */
 function updateDisposisi(token, payload) {
   const data = Object.assign({}, payload || {});
   const ctx = getTaskContext_(token, data.id || data.disp_id);
-  const pics = Array.isArray(data.pic_list) ? data.pic_list : (Array.isArray(data.pic_usernames) ? data.pic_usernames : null);
-  if (pics) assertPicsInScope_(ctx, pics.filter(p => ctx.task.pic_usernames.indexOf(String(p).toLowerCase()) === -1));
+  const role = ctx.role, task = ctx.task;
+  if (role === 'viewer') throw new AppError('Anda hanya dapat melihat tugas ini.');
+  const isManager = role === 'manager';
+  const row = findRow_('Disposisi', 'id', task.id);
+  const cur = hydrateDisposisi(row);
+  const changes = [];
+  const actor = ctx.me.nama_lengkap || ctx.username;
 
+  if (data.status !== undefined && String(data.status) !== cur.status) {
+    const st = String(data.status);
+    if (STATUSES.indexOf(st) === -1) throw new AppError('Status tidak dikenal.');
+    if (!isManager && st === 'Close') throw new AppError('Hanya pemberi tugas atau atasan yang dapat menutup (Close) tugas.');
+    if (!isManager && cur.status === 'Close') throw new AppError('Tugas sudah ditutup oleh pemberi tugas.');
+    row.status = st;
+    changes.push('status ' + cur.status + ' → ' + st);
+  }
+  if (data.progress !== undefined) {
+    const pr = Math.max(0, Math.min(100, Math.round(Number(data.progress) || 0)));
+    if (pr !== cur.progress) { row.progress = pr; changes.push('progres ' + cur.progress + '% → ' + pr + '%'); }
+  }
+  if (isManager) {
+    if (data.target_selesai !== undefined && formatDateStr(data.target_selesai) !== cur.target_selesai) {
+      row.target_selesai = formatDateStr(data.target_selesai);
+      changes.push('target → ' + row.target_selesai);
+    }
+    if (data.tanggal_mulai !== undefined && formatDateStr(data.tanggal_mulai) && formatDateStr(data.tanggal_mulai) !== cur.tanggal_mulai) {
+      row.tanggal_mulai = formatDateStr(data.tanggal_mulai);
+      changes.push('mulai → ' + row.tanggal_mulai);
+    }
+    const mulai = formatDateStr(row.tanggal_mulai) || cur.tanggal_mulai, tgt = formatDateStr(row.target_selesai);
+    if (mulai && tgt && tgt < mulai) throw new AppError('Target selesai tidak boleh sebelum tanggal mulai.');
+    if (data.prioritas !== undefined && String(data.prioritas) !== cur.prioritas) {
+      if (['High', 'Medium', 'Low'].indexOf(String(data.prioritas)) === -1) throw new AppError('Prioritas tidak dikenal.');
+      row.prioritas = String(data.prioritas);
+      changes.push('prioritas ' + cur.prioritas + ' → ' + row.prioritas);
+    }
+    const pics = Array.isArray(data.pic_list) ? data.pic_list : (Array.isArray(data.pic_usernames) ? data.pic_usernames : null);
+    if (pics) {
+      const next = pics.map(p => String(p || '').trim().toLowerCase()).filter(Boolean);
+      if (!next.length) throw new AppError('Tugas harus memiliki minimal 1 PIC.');
+      assertPicsInScope_(ctx, next.filter(p => cur.pic_usernames.indexOf(p) === -1));
+      let lead = String(data.lead_pic !== undefined ? data.lead_pic : (data.lead_username !== undefined ? data.lead_username : cur.lead_username) || '').toLowerCase();
+      if (next.indexOf(lead) === -1) lead = next[0];
+      if (JSON.stringify(next) !== JSON.stringify(cur.pic_usernames) || lead !== cur.lead_username) {
+        row.pic_list_json = JSON.stringify(next);
+        row.lead_pic = lead;
+        changes.push('PIC: ' + next.join(', ') + ' (lead ' + lead + ')');
+        const added = next.filter(p => cur.pic_usernames.indexOf(p) === -1);
+        if (added.length) notifyTask_(ctx, cur, added, (row.prioritas === 'High' ? '[PRIORITAS TINGGI] ' : '') + 'Tugas baru', cur.perihal + ' • target ' + (row.target_selesai || cur.target_selesai), row.prioritas === 'High' ? 'high_priority' : 'task');
+      }
+    }
+    const catDisp = data.catatan_disposisi !== undefined ? data.catatan_disposisi : data.catatan;
+    if (catDisp !== undefined && String(catDisp || '').trim() !== cur.catatan_disposisi) {
+      row.catatan_disposisi = row.catatan = String(catDisp || '').trim();
+      changes.push('catatan disposisi diperbarui');
+    }
+    const selfOnly = cur.pic_usernames.length === 1 && cur.pic_usernames[0] === ctx.username;
+    const rating = data.rating_bintang !== undefined ? data.rating_bintang : data.rating;
+    if (rating !== undefined && !selfOnly && !isAssignee_(cur, ctx.username)) {
+      const r = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
+      if (r !== cur.rating_bintang) { row.rating_bintang = r; changes.push('penilaian ' + r + ' bintang'); }
+      const ev = data.catatan_evaluasi !== undefined ? data.catatan_evaluasi : data.feedback;
+      if (ev !== undefined && String(ev || '').trim() !== cur.catatan_evaluasi) row.catatan_evaluasi = String(ev || '').trim();
+    }
+  }
+  if (!changes.length && row.catatan_evaluasi === cur.catatan_evaluasi) return { success: true, id: task.id, unchanged: true };
+
+  if (changes.length) pushRiwayat_(row, actor, 'Memperbarui: ' + changes.join('; '));
+  row.updated_at = nowIso();
+
+  const nowHigh = row.prioritas === 'High' && cur.prioritas !== 'High';
+  if (nowHigh) notifyTask_(ctx, cur, [cur.lead_username].concat(cur.pic_usernames), '[PRIORITAS TINGGI] Prioritas dinaikkan', cur.perihal + ' • target ' + row.target_selesai, 'high_priority');
+  if (row.status === 'Done' && cur.status !== 'Done') {
+    notifyTask_(ctx, cur, [cur.created_by].concat(taskSupervisors_(ctx.org, cur)), 'Tugas siap direviu (Done)', cur.perihal);
+  }
+  if (isManager && row.status === 'Close' && cur.status !== 'Close') {
+    notifyTask_(ctx, cur, cur.pic_usernames, 'Tugas ditutup (Close)', cur.perihal);
+  }
+  return { success: true, id: task.id };
+}
+
+/** Kepala unit Eselon IV & III di atas para PIC (untuk notifikasi reviu). */
+function taskSupervisors_(org, d) {
+  const heads = {};
+  [d.lead_username].concat(d.pic_usernames || []).forEach(p => {
+    let uid = userUnitId_(org, p), guard = 0;
+    while (uid && org.byId[uid] && org.byId[uid].eselon >= 3 && guard++ < 6) {
+      if (org.byId[uid].kepala_username) heads[org.byId[uid].kepala_username] = true;
+      uid = org.byId[uid].parent_id;
+    }
+  });
+  return Object.keys(heads);
+}
+
+/**
+ * Catatan progres / hasil kerja dari PIC (atau pemberi tugas). Lampiran sudah diunggah api.js: p.file_url, p.file_name, p.file_type.
+ * Mengisi progres (opsional) juga menaikkan status Not Started → In Progress.
+ */
+function addTaskProgress(token, p) {
+  const data = Object.assign({}, p || {});
+  const ctx = getTaskContext_(token, data.id);
+  if (ctx.role === 'viewer') throw new AppError('Hanya PIC atau pemberi tugas yang dapat melaporkan progres.');
+  const text = String(data.text || '').trim().slice(0, 4000);
+  const fileUrl = String(data.file_url || '').trim();
+  if (!text && !fileUrl) throw new AppError('Tuliskan catatan progres atau lampirkan file hasil.');
   const row = findRow_('Disposisi', 'id', ctx.task.id);
   const cur = hydrateDisposisi(row);
-  const nextPics = pics || cur.pic_usernames;
-  const nextLead = data.lead_pic !== undefined ? String(data.lead_pic || '').trim()
-    : (data.lead_username !== undefined ? String(data.lead_username || '').trim() : cur.lead_username);
-  const nextCatDisp = data.catatan_disposisi !== undefined ? String(data.catatan_disposisi || '').trim()
-    : (data.catatan !== undefined ? String(data.catatan || '').trim() : cur.catatan_disposisi);
-  const nextRating = data.rating_bintang !== undefined ? (Number(data.rating_bintang) || 0)
-    : (data.rating !== undefined ? (Number(data.rating) || 0) : cur.rating_bintang);
-  const nextEval = data.catatan_evaluasi !== undefined ? String(data.catatan_evaluasi || '').trim()
-    : (data.feedback !== undefined ? String(data.feedback || '').trim() : cur.catatan_evaluasi);
-  const riwayat = Array.isArray(data.riwayat) ? data.riwayat
-    : (Array.isArray(data.riwayat_disposisi) ? data.riwayat_disposisi : cur.riwayat_disposisi);
+  if (cur.status === 'Close' && ctx.role !== 'manager') throw new AppError('Tugas sudah ditutup oleh pemberi tugas.');
+  const at = nowIso();
+  const actor = ctx.me.nama_lengkap || ctx.username;
+  const entry = { id: 'PRG-' + Date.now() + '-' + randId(), by: ctx.username, name: actor, at, text };
+  if (data.progress !== undefined && data.progress !== '' && data.progress !== null) {
+    const pr = Math.max(0, Math.min(100, Math.round(Number(data.progress) || 0)));
+    entry.progress = pr;
+    row.progress = pr;
+    if (cur.status === 'Not Started' && pr > 0) row.status = 'In Progress';
+  }
+  if (fileUrl) {
+    const hasil = cur.hasil.slice();
+    const item = {
+      id: 'HSL-' + Date.now() + '-' + randId(), url: fileUrl, name: String(data.file_name || 'hasil').slice(0, 120),
+      type: String(data.file_type || '').slice(0, 80), by: ctx.username, name_by: actor, at,
+      caption: String(data.caption || text).slice(0, 200)
+    };
+    hasil.push(item);
+    row.hasil_json = JSON.stringify(hasil);
+    entry.file_id = item.id;
+  }
+  const log = cur.progres_log.slice();
+  log.push(entry);
+  row.progres_json = JSON.stringify(log.slice(-300));
+  pushRiwayat_(row, actor, 'Melaporkan progres' + (entry.progress !== undefined ? ' (' + entry.progress + '%)' : '') + (fileUrl ? ' + lampiran hasil' : ''));
+  row.updated_at = at;
+  notifyTask_(ctx, cur, [cur.created_by], 'Progres baru: ' + (cur.is_rahasia ? 'tugas rahasia' : cur.perihal), (text || 'Lampiran hasil kerja').slice(0, 160));
+  return { success: true, id: cur.id, entry };
+}
 
-  Object.assign(row, {
-    status: data.status !== undefined ? String(data.status || '').trim() : cur.status,
-    progress: data.progress !== undefined ? (Number(data.progress) || 0) : cur.progress,
-    target_selesai: data.target_selesai !== undefined ? formatDateStr(data.target_selesai) : cur.target_selesai,
-    prioritas: data.prioritas !== undefined ? String(data.prioritas || '').trim() : cur.prioritas,
-    pic_list_json: JSON.stringify(nextPics), lead_pic: nextLead,
-    catatan_disposisi: nextCatDisp, catatan: nextCatDisp,
-    riwayat_json: JSON.stringify(riwayat.slice()),
-    rating_bintang: nextRating, catatan_evaluasi: nextEval,
-    updated_at: nowIso()
-  });
-  return { success: true, id: ctx.task.id };
+/** Menghapus lampiran hasil: pengunggahnya atau pemberi tugas/atasan. */
+function removeTaskResult(token, taskId, resultId) {
+  const ctx = getTaskContext_(token, taskId);
+  const row = findRow_('Disposisi', 'id', ctx.task.id);
+  const cur = hydrateDisposisi(row);
+  const item = cur.hasil.filter(h => h.id === resultId)[0];
+  if (!item) throw new AppError('Lampiran tidak ditemukan.');
+  if (item.by !== ctx.username && ctx.role !== 'manager') throw new AppError('Hanya pengunggah atau pemberi tugas yang dapat menghapus lampiran.');
+  row.hasil_json = JSON.stringify(cur.hasil.filter(h => h.id !== resultId));
+  pushRiwayat_(row, ctx.me.nama_lengkap || ctx.username, 'Menghapus lampiran ' + item.name);
+  row.updated_at = nowIso();
+  return { success: true };
 }
 
 function deleteDisposisi(token, dispId) {
   const ctx = getTaskContext_(token, dispId);
-  if (ctx.acc.mode === 'self' && ctx.task.created_by !== ctx.username) {
-    return { success: false, message: 'Hanya pembuat tugas atau atasan yang dapat menghapus.' };
-  }
+  if (ctx.role !== 'manager') return { success: false, message: 'Hanya pemberi tugas atau atasan yang dapat menghapus.' };
+  // Sub-tugas proyek yang dihapus tetap ada sebagai tugas mandiri.
+  sheet('Disposisi').forEach(r => { if (String(r.parent_id || '') === ctx.task.id) r.parent_id = ''; });
   return deleteRowById_('Disposisi', ctx.task.id);
 }
 
@@ -1126,7 +1331,7 @@ module.exports = {
   AppError, configure, seedDefaults, resetPassword, requireSession_,
   API: {
     loginUser, logoutSession, fetchCoreUpdates, getDatabaseUrl,
-    createNaskahDinasAndDisposisi, updateDisposisi, deleteDisposisi, saveNotification,
+    createNaskahDinasAndDisposisi, updateDisposisi, deleteDisposisi, addTaskProgress, removeTaskResult, saveNotification,
     updateUserProfile, saveUserAdmin,
     saveUnit, moveUnit, deleteUnit, saveUnitsBulk, saveUsersBulk, assignUsers,
     saveGalleryPhoto, likeGalleryPhoto, saveGalleryCategories

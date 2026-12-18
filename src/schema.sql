@@ -15,6 +15,15 @@ CREATE TABLE IF NOT EXISTS gallery (seq bigserial, id text PRIMARY KEY, judul te
 CREATE TABLE IF NOT EXISTS gallery_categories (seq bigserial, id text PRIMARY KEY, nama_kategori text NOT NULL DEFAULT '', updated_by text NOT NULL DEFAULT '', updated_at text NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS sessions (seq bigserial, token_hash text PRIMARY KEY, username text NOT NULL DEFAULT '', expires_at text NOT NULL DEFAULT '', created_at text NOT NULL DEFAULT '');
 
+-- Kolom tambahan (versi 2): proyek & sub-tugas, tugas rahasia, tanggal mulai, hasil kerja, log progres.
+ALTER TABLE disposisi ADD COLUMN IF NOT EXISTS tanggal_mulai text NOT NULL DEFAULT '';
+ALTER TABLE disposisi ADD COLUMN IF NOT EXISTS is_rahasia text NOT NULL DEFAULT '';
+ALTER TABLE disposisi ADD COLUMN IF NOT EXISTS is_proyek text NOT NULL DEFAULT '';
+ALTER TABLE disposisi ADD COLUMN IF NOT EXISTS parent_id text NOT NULL DEFAULT '';
+ALTER TABLE disposisi ADD COLUMN IF NOT EXISTS hasil_json text NOT NULL DEFAULT '';
+ALTER TABLE disposisi ADD COLUMN IF NOT EXISTS progres_json text NOT NULL DEFAULT '';
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kategori text NOT NULL DEFAULT '';
+
 -- Tidak dibuka lewat REST API Supabase: hanya Edge Function (koneksi database langsung) yang membaca tabel ini.
 REVOKE ALL ON SCHEMA task_mgmt FROM anon, authenticated;
 REVOKE ALL ON ALL TABLES IN SCHEMA task_mgmt FROM anon, authenticated;
