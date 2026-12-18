@@ -1560,6 +1560,11 @@
             <input id="det-progress" type="range" min="0" max="100" step="5" oninput="document.getElementById('det-progress-val').textContent = this.value" class="w-full" />
           </div>
 
+          <div id="det-rincian-box" class="hidden">
+            <label class="block text-xs font-semibold mb-1">Rincian</label>
+            <div id="det-rincian" class="p-3 rounded-2xl app-subtle border text-xs whitespace-pre-line leading-relaxed max-h-48 overflow-y-auto"></div>
+          </div>
+
           <div class="p-3.5 rounded-2xl app-subtle border space-y-2">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold">PIC Pelaksana & Lead (★)</span>
@@ -4271,7 +4276,7 @@
               (d.is_rahasia ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800 text-white" title="Rahasia">🔒</span>' : '') +
               (d.prioritas === 'High' ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">High</span>' : '') +
             '</div>' +
-            '<span class="text-[10px] font-bold opacity-70 truncate">' + escapeHtml(d.nomor_nd || '') + '</span>' +
+            '<span class="text-[10px] font-bold opacity-70 truncate">' + escapeHtml(d.jenis_naskah === 'Non-ND' ? '' : (d.nomor_nd || '')) + '</span>' +
           '</div>' +
           (parent ? '<div class="text-[10px] font-semibold text-violet-600 truncate">↳ ' + escapeHtml(parent.perihal) + '</div>' : '') +
           '<h4 class="font-bold text-xs leading-snug line-clamp-2">' + escapeHtml(d.perihal) + '</h4>' +
@@ -4378,7 +4383,12 @@
       pb.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold ' + (PRIO_BADGE[d.prioritas] || PRIO_BADGE.Medium);
       document.getElementById('det-badge-rahasia').classList.toggle('hidden', !d.is_rahasia);
       document.getElementById('det-badge-proyek').classList.toggle('hidden', !d.is_proyek);
-      document.getElementById('det-nomor').textContent = d.nomor_nd || '';
+      // Tugas/proyek internal (Non-ND) tidak punya naskah: tab Detail Naskah disembunyikan, rinciannya tampil di tab pertama.
+      const isNonNd = d.jenis_naskah === 'Non-ND';
+      document.getElementById('det-nomor').textContent = isNonNd ? '' : (d.nomor_nd || '');
+      document.getElementById('det-tab-btn-4').classList.toggle('hidden', isNonNd);
+      document.getElementById('det-rincian-box').classList.toggle('hidden', !isNonNd || !d.isi_nd);
+      document.getElementById('det-rincian').textContent = d.isi_nd || '';
       document.getElementById('det-perihal').textContent = d.perihal || '-';
       const parent = d.parent_id ? findTask(d.parent_id) : null;
       const pl = document.getElementById('det-parent-link');
