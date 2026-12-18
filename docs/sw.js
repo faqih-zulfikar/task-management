@@ -1,5 +1,5 @@
-/* Service worker Task Management. Versi: 20261218154634 (diganti otomatis oleh scripts/build.js). */
-const CACHE = 'tm-20261218154634';
+/* Service worker Task Management. Versi: 20261218160009 (diganti otomatis oleh scripts/build.js). */
+const CACHE = 'tm-20261218160009';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 // Pustaka dari CDN yang dibutuhkan halaman: disimpan agar aplikasi tetap terbuka cepat/offline.
 const CDN = /^https:\/\/(cdn\.tailwindcss\.com|cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
