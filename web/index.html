@@ -6,8 +6,15 @@
   <meta name="theme-color" content="#005FAC" />
   <title>Task Management | from idea to impact</title>
 
-  <!-- PWA Manifest (Data URI) -->
-  <link id="pwa-manifest-link" rel="manifest" href="" />
+  <!-- PWA: manifest, ikon, dan mode layar penuh di iOS -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Task Mgmt" />
 
   <!-- Google Fonts: Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -523,6 +530,11 @@
         <button type="button" data-nav="users" onclick="switchView('users')" class="nav-item w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-white/15 transition">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
           <span class="sidebar-label">Manajemen Tim & Admin</span>
+        </button>
+
+        <button id="pwa-install-btn" type="button" onclick="installPwa()" class="hidden w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold bg-white/15 hover:bg-white/25 border border-white/25 transition mt-2" title="Pasang sebagai aplikasi">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M5 20h14"/></svg>
+          <span class="sidebar-label">Pasang Aplikasi</span>
         </button>
 
         <!-- Admin Spreadsheet Database Shortcut -->
@@ -1494,6 +1506,7 @@
         <button type="button" onclick="closeModal('modal-mobile-more'); openProfileModal();" class="p-3 rounded-2xl app-subtle border text-left">Edit Profil Saya</button>
         <button id="mobile-admin-db-btn" type="button" onclick="closeModal('modal-mobile-more'); openAdminSpreadsheetDatabase();" class="hidden p-3 rounded-2xl bg-emerald-600 text-white text-left col-span-2">📊 Buka Database</button>
         <button type="button" onclick="closeModal('modal-mobile-more'); openNonNdModal({});" class="p-3 rounded-2xl bg-teal-600 text-white text-left col-span-2">+ Tambah Tugas / Proyek</button>
+        <button id="pwa-install-btn-mobile" type="button" onclick="closeModal('modal-mobile-more'); installPwa();" class="hidden p-3 rounded-2xl brand-gradient text-white text-left col-span-2">📲 Pasang Aplikasi di Layar Utama</button>
         <button type="button" onclick="closeModal('modal-mobile-more'); logout();" class="p-3 rounded-2xl bg-rose-600 text-white text-left col-span-2">Keluar Sesi</button>
       </div>
     </div>
@@ -2108,32 +2121,10 @@
       } catch (e) {}
 
       try {
-        const manifestObj = {
-          name: 'Task Management | from idea to impact',
-          short_name: 'Task Mgmt',
-          start_url: '.',
-          display: 'standalone',
-          background_color: '#f3f6fa',
-          theme_color: '#005FAC',
-          icons: [
-            {
-              src: 'https://placehold.co/192x192/005FAC/FFFFFF?text=EA',
-              sizes: '192x192',
-              type: 'image/png'
-            }
-          ]
-        };
-        const mLink = document.getElementById('pwa-manifest-link');
-        if (mLink) {
-          mLink.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifestObj));
-        }
-      } catch (e) {}
-
-      try {
-        if ('serviceWorker' in navigator && location.protocol === 'https:') {
-          const swCode = "self.addEventListener('fetch', function(e) {});";
-          const swBlob = new Blob([swCode], { type: 'application/javascript' });
-          navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(function () {});
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+          window.addEventListener('load', function () {
+            navigator.serviceWorker.register('sw.js').catch(function () {});
+          });
         }
       } catch (e) {}
     })();
@@ -2713,7 +2704,8 @@
       renderUserChrome();
       initRekamFormControls();
       renderNotifications();
-      switchView('gallery');
+      switchView(requestedStartView());
+      refreshInstallButtons();
       showToast('Selamat datang kembali, ' + currentUser.nama_lengkap + '!');
       setTimeout(checkHighPriorityPopup, 800);
     }
@@ -7756,6 +7748,52 @@
       const done = function () { document.body.classList.remove('print-kal'); window.removeEventListener('afterprint', done); };
       window.addEventListener('afterprint', done);
       setTimeout(function () { window.print(); }, 50);
+    }
+
+    // ------------------------------- PWA: PASANG APLIKASI -------------------------------
+    var deferredInstallPrompt = null;
+    function isStandaloneApp() {
+      return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+    }
+    function isIosSafari() {
+      return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+    function refreshInstallButtons() {
+      const show = !isStandaloneApp() && (!!deferredInstallPrompt || isIosSafari());
+      ['pwa-install-btn', 'pwa-install-btn-mobile'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', !show);
+      });
+    }
+    function installPwa() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        deferredInstallPrompt.userChoice.finally(function () {
+          deferredInstallPrompt = null;
+          refreshInstallButtons();
+        });
+        return;
+      }
+      if (isIosSafari()) {
+        showStatusPopup(true, 'Pasang di iPhone / iPad', 'Buka halaman ini di Safari, ketuk tombol Bagikan (kotak dengan panah ke atas), lalu pilih "Tambahkan ke Layar Utama".');
+        return;
+      }
+      showStatusPopup(true, 'Pasang Aplikasi', 'Gunakan menu browser (⋮) lalu pilih "Pasang aplikasi" atau "Tambahkan ke layar utama".');
+    }
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      refreshInstallButtons();
+    });
+    window.addEventListener('appinstalled', function () {
+      deferredInstallPrompt = null;
+      refreshInstallButtons();
+      showToast('Aplikasi terpasang. Buka dari layar utama atau menu aplikasi.');
+    });
+    /** Halaman awal dari pintasan ikon aplikasi (?view=mytask). */
+    function requestedStartView() {
+      const v = new URLSearchParams(location.search).get('view');
+      return ['mytask', 'disposisi', 'dashboard', 'gallery', 'kaleidoskop'].indexOf(v) > -1 ? v : 'gallery';
     }
 
     // =========================================================================

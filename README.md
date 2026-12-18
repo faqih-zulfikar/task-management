@@ -21,6 +21,17 @@ Halaman memanggil `https://<project-ref>.supabase.co/functions/v1/task-api/<fung
 - **Analisis beban kerja**: per pegawai, per tim (Eselon IV), per area (Eselon III), dan per Eselon II.
 - **Kaleidoskop**: laporan per tahun, semester, triwulan, atau bulan, berisi angka kunci, linimasa kegiatan, produk dan prototipe, galeri momen, serta apresiasi. Bisa dicetak atau disimpan sebagai PDF dari browser.
 
+## Aplikasi (PWA)
+
+Halaman ini bisa dipasang sebagai aplikasi di HP maupun laptop.
+
+- **Android / Chrome / Edge**: tekan tombol **Pasang Aplikasi** di menu samping (di HP: menu **Lainnya**), atau menu browser ⋮ lalu **Pasang aplikasi**.
+- **iPhone / iPad**: buka di Safari, tekan **Bagikan**, lalu **Tambahkan ke Layar Utama**.
+
+Setelah terpasang, aplikasi terbuka di jendela sendiri dan tampilannya tetap terbuka walau sinyal hilang. Data tugas tetap perlu koneksi, karena selalu diambil langsung dari server. Tekan lama ikon aplikasi untuk pintasan ke My Task atau Disposisi.
+
+File PWA ada di `web/manifest.webmanifest`, `web/sw.js`, dan `web/icons/`. Setiap `npm run build` membuat versi cache baru, sehingga pengguna otomatis mendapat tampilan terbaru.
+
 ## Hak akses tugas
 
 | Peran | Melihat | Mengubah |

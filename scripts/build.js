@@ -2,7 +2,8 @@
 /**
  * npm run build
  *   1. src/ dibundel menjadi supabase/functions/task-api/app.js (untuk Edge Function)
- *   2. web/index.html diisi alamat API dan disalin ke docs/index.html (yang disajikan GitHub Pages)
+ *   2. web/index.html diisi alamat API dan disalin ke docs/index.html (yang disajikan GitHub Pages),
+ *      bersama manifest, ikon, dan service worker PWA
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -32,5 +33,12 @@ function apiBase() {
   fs.mkdirSync(path.join(ROOT, 'docs'), { recursive: true });
   fs.writeFileSync(path.join(ROOT, 'docs', 'index.html'), html);
   fs.writeFileSync(path.join(ROOT, 'docs', '.nojekyll'), '');
+  // Aset PWA: manifest, ikon, dan service worker (nama cache diganti tiap build agar pengguna mendapat versi baru).
+  const buildId = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+  fs.copyFileSync(path.join(ROOT, 'web', 'manifest.webmanifest'), path.join(ROOT, 'docs', 'manifest.webmanifest'));
+  fs.writeFileSync(path.join(ROOT, 'docs', 'sw.js'), fs.readFileSync(path.join(ROOT, 'web', 'sw.js'), 'utf8').split('{{BUILD_ID}}').join(buildId));
+  fs.mkdirSync(path.join(ROOT, 'docs', 'icons'), { recursive: true });
+  fs.readdirSync(path.join(ROOT, 'web', 'icons')).filter(f => /\.(png|svg)$/.test(f))
+    .forEach(f => fs.copyFileSync(path.join(ROOT, 'web', 'icons', f), path.join(ROOT, 'docs', 'icons', f)));
   console.log('Build selesai: supabase/functions/task-api/app.js dan docs/index.html (API: ' + apiBase() + ')');
 })().catch(err => { console.error(err.message); process.exitCode = 1; });
