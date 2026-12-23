@@ -2141,7 +2141,7 @@
       fetchCoreUpdates: true, createNaskahDinasAndDisposisi: true, updateDisposisi: true,
       deleteDisposisi: true, updateUserProfile: true, saveUserAdmin: true,
       saveUnit: true, moveUnit: true, deleteUnit: true, saveUnitsBulk: true, saveUsersBulk: true, assignUsers: true, logoutSession: true,
-      logPageView: true, getUserActivity: true
+      logPageView: true, getUserActivity: true, addTaskProgress: true, removeTaskResult: true
     };
     var notificationsList = [];
     var galleryList = [];
@@ -4225,6 +4225,20 @@
       return d.status === 'Not Started' || d.status === 'In Progress';
     }
 
+    /**
+     * Cap waktu dari server (UTC; "YYYY-MM-DD HH:MM" tanpa zona atau ISO lengkap) → jam perangkat, "YYYY-MM-DD HH:MM".
+     * Teks yang bukan cap waktu dikembalikan apa adanya.
+     */
+    function fmtWaktu(v) {
+      const s = String(v || '').trim();
+      const m = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/);
+      if (!m) return s;
+      const d = new Date(m[1] + 'T' + m[2] + ':' + m[3] + ':' + (m[4] || '00') + (m[5] || 'Z'));
+      if (isNaN(d.getTime())) return s;
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' +
+        String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
     function localIsoDate(offsetDays) {
       const dt = new Date(Date.now() + (offsetDays || 0) * 86400000);
       return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
@@ -4953,7 +4967,7 @@
       const hist = Array.isArray(d.riwayat_disposisi) ? d.riwayat_disposisi.slice().reverse() : [];
       histEl.innerHTML = hist.length > 0
         ? hist.map(function (h) {
-            return '<div class="p-3 rounded-xl app-subtle border"><div class="font-bold text-sky-600">' + escapeHtml(h.actor) + ' • <span class="opacity-70 font-normal">' + escapeHtml(h.timestamp) + '</span></div><div class="mt-0.5">' + escapeHtml(h.action) + '</div></div>';
+            return '<div class="p-3 rounded-xl app-subtle border"><div class="font-bold text-sky-600">' + escapeHtml(h.actor) + ' • <span class="opacity-70 font-normal">' + escapeHtml(fmtWaktu(h.timestamp)) + '</span></div><div class="mt-0.5">' + escapeHtml(h.action) + '</div></div>';
           }).join('')
         : '<div class="opacity-70">Belum ada riwayat perubahan tercatat.</div>';
 
@@ -5011,7 +5025,7 @@
       document.getElementById('det-progress-log').innerHTML = log.length ? log.map(function (e) {
         return '<div class="p-3 rounded-xl app-subtle border">' +
           '<div class="flex justify-between gap-2"><span class="font-bold text-sky-600">' + escapeHtml(e.name || e.by) + '</span>' +
-          '<span class="opacity-60">' + escapeHtml(String(e.at || '').slice(0, 16).replace('T', ' ')) + (e.progress !== undefined ? ' • ' + e.progress + '%' : '') + '</span></div>' +
+          '<span class="opacity-60">' + escapeHtml(fmtWaktu(e.at)) + (e.progress !== undefined ? ' • ' + e.progress + '%' : '') + '</span></div>' +
           (e.text ? '<div class="mt-1 whitespace-pre-line">' + escapeHtml(e.text) + '</div>' : '') +
           (e.file_id ? '<div class="mt-1 text-[10px] opacity-70">📎 melampirkan hasil</div>' : '') +
         '</div>';
@@ -6142,7 +6156,7 @@
             '<div class="flex items-center justify-between">' +
               '<div>' +
                 '<div class="font-bold text-xs">' + escapeHtml(p.author_nama) + ' <span class="opacity-65 font-normal">• ' + escapeHtml(p.author_role || '') + '</span></div>' +
-                '<div class="text-[10px] opacity-60">' + escapeHtml(p.created_at || '') + '</div>' +
+                '<div class="text-[10px] opacity-60">' + escapeHtml(fmtWaktu(p.created_at)) + '</div>' +
               '</div>' +
             '</div>' +
             '<p class="text-xs leading-relaxed whitespace-pre-line">' + escapeHtml(p.content) + '</p>' +
@@ -7330,7 +7344,7 @@
                 '<div onclick="handleNotificationClick(\'' + escapeHtml(n.notif_id) + '\')" class="p-3 cursor-pointer hover:opacity-85 transition ' + (n.is_read ? 'opacity-65' : 'bg-sky-500/5') + '">' +
                   '<div class="flex justify-between text-[11px] font-bold">' +
                     '<span class="text-sky-600">' + escapeHtml(n.title) + '</span>' +
-                    '<span class="opacity-60 font-normal">' + escapeHtml(n.created_at || '') + '</span>' +
+                    '<span class="opacity-60 font-normal">' + escapeHtml(fmtWaktu(n.created_at)) + '</span>' +
                   '</div>' +
                   '<div class="text-xs mt-0.5 line-clamp-2">' + escapeHtml(n.message) + '</div>' +
                 '</div>'
@@ -7638,7 +7652,7 @@
         return '<button type="button" onclick="openDetailModal(\'' + escapeHtml(a.d.disp_id) + '\')" class="w-full text-left p-2.5 rounded-xl app-subtle border hover:shadow transition">' +
           '<div class="font-bold truncate">' + escapeHtml(a.d.perihal) + '</div>' +
           '<div class="opacity-75 line-clamp-2">' + escapeHtml(a.who) + ': ' + escapeHtml(a.what) + '</div>' +
-          '<div class="text-[10px] opacity-55">' + escapeHtml(a.t) + '</div></button>';
+          '<div class="text-[10px] opacity-55">' + escapeHtml(fmtWaktu(a.t)) + '</div></button>';
       }).join('') : '<div class="opacity-65">Belum ada aktivitas.</div>';
     }
 
