@@ -2,13 +2,15 @@
 /**
  * npm run build
  *   1. src/ dibundel menjadi supabase/functions/task-api/app.js (untuk Edge Function)
- *   2. web/index.html diisi alamat API dan disalin ke docs/index.html (yang disajikan GitHub Pages),
+ *   2. web/index.html diisi alamat API, diberi tampilan Portal Menu (scripts/portal-look.js, sama dengan
+ *      versi Blogspot), lalu disalin ke docs/index.html (yang disajikan GitHub Pages),
  *      bersama manifest, ikon, dan service worker PWA
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const esbuild = require('esbuild');
 const { loadEnv, projectRef } = require('../src/env');
+const { applyPortalLook, bgName, BG_FILE } = require('./portal-look');
 
 const ROOT = path.join(__dirname, '..');
 const env = loadEnv();
@@ -28,9 +30,14 @@ function apiBase() {
     banner: { js: '// Dibuat oleh scripts/build.js dari src/. Jangan diedit langsung.\nimport { createRequire } from "node:module";\nconst require = createRequire(import.meta.url);' },
     logLevel: 'warning'
   });
-  const html = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8').replace('{{API_BASE}}', () => apiBase());
+  let html = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8').replace('{{API_BASE}}', () => apiBase());
   if (html.includes('{{API_BASE}}')) throw new Error('Placeholder {{API_BASE}} tidak terganti.');
+  // Tampilan sama dengan versi Blogspot: tema Portal Menu dan login berlatar foto.
+  const bg = bgName();
+  html = applyPortalLook(html, bg);
   fs.mkdirSync(path.join(ROOT, 'docs'), { recursive: true });
+  fs.readdirSync(path.join(ROOT, 'docs')).filter(f => /^login-bg-.*\.jpg$/.test(f) && f !== bg).forEach(f => fs.unlinkSync(path.join(ROOT, 'docs', f)));
+  fs.copyFileSync(BG_FILE, path.join(ROOT, 'docs', bg));
   fs.writeFileSync(path.join(ROOT, 'docs', 'index.html'), html);
   fs.writeFileSync(path.join(ROOT, 'docs', '.nojekyll'), '');
   // Aset PWA: manifest, ikon, dan service worker (nama cache diganti tiap build agar pengguna mendapat versi baru).
