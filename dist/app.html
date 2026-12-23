@@ -682,8 +682,8 @@
     <div class="flex-1 flex flex-col min-w-0 pb-20 lg:pb-6">
 
       <!-- TOP HEADER BAR -->
-      <header class="header-glass border-b sticky top-0 z-20 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
+      <header class="header-glass border-b sticky top-0 z-20 px-4 sm:px-6 py-3 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-2">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
           <div class="lg:hidden w-9 h-9 rounded-xl brand-gradient text-white flex items-center justify-center font-extrabold text-xs shrink-0">
             TM
           </div>
@@ -694,10 +694,10 @@
         </div>
 
         <!-- Halaman Eselon III aktif -->
-        <div id="page-unit-wrap" class="hidden min-w-0 flex items-center gap-2 px-2.5 py-1.5 rounded-xl app-subtle border" title="Halaman data per Eselon III">
+        <div id="page-unit-wrap" class="hidden min-w-0 order-last basis-full lg:order-none lg:basis-auto flex items-center gap-2 px-2.5 py-1.5 rounded-xl app-subtle border" title="Halaman data per Eselon III">
           <svg class="w-4 h-4 shrink-0 opacity-70" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
-          <select id="page-unit-select" onchange="changeActivePage(this.value)" class="hidden bg-transparent text-xs font-semibold max-w-[12rem] sm:max-w-xs truncate focus:outline-none"></select>
-          <span id="page-unit-label" class="text-xs font-semibold truncate max-w-[10rem] sm:max-w-xs"></span>
+          <select id="page-unit-select" onchange="changeActivePage(this.value)" class="hidden flex-1 min-w-0 lg:flex-none lg:max-w-xs bg-transparent text-xs font-semibold truncate focus:outline-none"></select>
+          <span id="page-unit-label" class="flex-1 min-w-0 lg:flex-none lg:max-w-xs text-xs font-semibold truncate"></span>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
@@ -768,7 +768,7 @@
       </header>
 
       <!-- MAIN VIEWS CONTAINER -->
-      <main class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6">
+      <main class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
 
         <!-- =============================================================== -->
         <!-- VIEW 1: GALERI SLIDER/GRID & HALL OF FAME TOP 5 (LANDING PAGE)  -->
@@ -1300,7 +1300,7 @@
                 <div id="mt-stat-total" class="text-2xl font-extrabold">0 Tugas</div>
                 <div class="text-xs opacity-70">aktif ditugaskan ke Anda</div>
                 <div class="text-[11px] font-bold uppercase tracking-wider opacity-60 mt-4">Tenggat per hari (minggu ini)</div>
-                <div id="mt-stat-bars" class="flex items-end gap-2 h-36 mt-2"></div>
+                <div id="mt-stat-bars" class="flex items-end gap-2 h-24 lg:h-32 mt-2"></div>
                 <div id="mt-stat-kpis" class="grid grid-cols-3 gap-2 mt-4 text-center"></div>
               </div>
               <div class="app-surface border rounded-3xl p-5 shadow-sm">
