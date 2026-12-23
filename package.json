@@ -8,7 +8,9 @@
     "build": "node scripts/build.js",
     "deploy": "node scripts/build.js && node scripts/deploy.js",
     "serve": "node scripts/serve.js",
-    "reset-password": "node scripts/reset-password.js"
+    "reset-password": "node scripts/reset-password.js",
+    "build:blogger": "node scripts/blogger.js build",
+    "siapkan": "node scripts/blogger.js siapkan"
   },
   "engines": { "node": ">=22" },
   "dependencies": { "pg": "^8.16.3" },

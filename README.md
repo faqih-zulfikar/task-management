@@ -62,10 +62,35 @@ Perlu Node.js 22 atau lebih baru.
 | `npm run deploy` | Build, mengisi secret, lalu mengunggah Edge Function |
 | `npm run serve` | Menyajikan `docs/` di `http://localhost:8080` untuk uji lokal |
 | `npm run reset-password -- <username> [kataSandi]` | Mengatur ulang kata sandi satu akun. Tanpa kata sandi, dibuatkan yang acak |
+| `npm run build:blogger` | Membuat `dist/app.html` dan `dist/tema-blogger.xml` untuk versi Blogspot, tanpa mengunggah |
+| `npm run siapkan` | Build versi Blogspot, lalu mengunggah halaman, foto latar login, dan ikon ke bucket `task-web` |
+
+## Versi Blogspot
+
+Alamat: https://task-kita.blogspot.com/. Database, akun, dan Edge Function `task-api` sama dengan versi GitHub Pages, jadi data yang diubah di satu versi langsung terlihat di versi lain.
+
+| Bagian | Tempat |
+|---|---|
+| Tema pemuat | Blogger (`dist/tema-blogger.xml`, sumber `blogger/tema-blogger.xml`) |
+| Halaman aplikasi, foto latar, ikon | Supabase Storage, bucket publik `task-web` (dibuat dari `web/` oleh `scripts/blogger.js`) |
+
+Sumber halamannya tetap `web/index.html`. Saat build, `scripts/blogger.js` mengubahnya khusus untuk Blogspot:
+
+- Tema warna Portal Menu: **Default** (biru tua dan emas), **Gelap**, **Bumi**, **ICS** (sidebar biru melayang dan garis emas) dan **Barbie** (pink). Fontnya Plus Jakarta Sans. Pilihan tema ada di bilah atas dan di bawah form login. Pilihan lama `pink`, `dark`, dan `rainbow` otomatis dipindah ke Barbie, Gelap, dan Default.
+- Latar halaman login memakai `blogger/login-bg.jpg`. Untuk mengganti foto, timpa file itu lalu jalankan `npm run siapkan`. Nama file di bucket memuat sidik isinya, jadi browser langsung memakai foto baru.
+- PWA tidak tersedia, karena Blogger tidak bisa menyajikan `sw.js` dan manifest dari alamat blog. Tombol **Pasang Aplikasi** disembunyikan. Untuk memasang sebagai aplikasi, pakai versi GitHub Pages.
+
+Pemasangan pertama:
+
+1. Pastikan `ALLOWED_ORIGINS` di `.env` memuat `https://task-kita.blogspot.com`, lalu jalankan `npm run deploy`.
+2. Jalankan `npm run siapkan`.
+3. Buat blog `task-kita` di Blogger. Buka **Tema → panah di samping Sesuaikan → Edit HTML**, ganti seluruh isinya dengan `dist/tema-blogger.xml`, lalu simpan. Bila ada pilihan tema seluler, pilih **Desktop**.
+
+Setiap kali `web/index.html` berubah, jalankan `npm run siapkan` (untuk Blogspot) dan `npm run build` lalu push `docs/` (untuk GitHub Pages). Tema Blogger perlu ditempel ulang hanya bila `SUPABASE_URL` berubah. Bila build Blogspot gagal dengan pesan "ditemukan 0 kali", bagian `web/index.html` yang diubah oleh `scripts/blogger.js` sudah berganti bentuk: sesuaikan teks pencariannya di skrip itu.
 
 ## Mengubah aplikasi
 
-- **Tampilan** ada di `web/index.html`. Setelah diubah, jalankan `npm run build`, lalu commit dan push `docs/`.
+- **Tampilan** ada di `web/index.html`. Setelah diubah, jalankan `npm run build`, lalu commit dan push `docs/`. Untuk versi Blogspot, jalankan juga `npm run siapkan`.
 - **Logika** ada di `src/app.js`. Setelah diubah, jalankan `npm run deploy`. Halaman tidak perlu di-push ulang.
 - Jangan mengedit `docs/index.html` dan `supabase/functions/task-api/app.js` secara langsung. Keduanya dibuat ulang oleh build.
 
