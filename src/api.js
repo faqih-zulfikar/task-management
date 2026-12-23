@@ -13,7 +13,7 @@ const store = require('./store');
 const webpush = require('./webpush');
 const app = require('./app');
 
-const HEADER_TOKEN = new Set(['saveNotification', 'likeGalleryPhoto', 'saveGalleryPhoto', 'saveGalleryCategories', 'getDatabaseUrl']);
+const HEADER_TOKEN = new Set(['likeGalleryPhoto', 'saveGalleryPhoto', 'saveGalleryCategories', 'getDatabaseUrl']);
 const PUBLIC = new Set(['loginUser', 'logoutSession']);
 
 const STORAGE = { url: '', key: '', bucket: 'task-files' };
@@ -39,6 +39,86 @@ const EXT = {
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx'
 };
+
+// ===========================================================================
+// TAUTAN FILE BERTANDA TANGAN
+// Bucket task-files privat. Database tetap menyimpan alamat bentuk ".../object/public/task-files/<path>" sebagai
+// penanda file; setiap jawaban ke klien diubah menjadi tautan bertanda tangan yang kedaluwarsa.
+// ===========================================================================
+const SIGN_TTL = 12 * 3600;            // masa berlaku tautan (detik)
+const SIGN_REUSE_MIN = 2 * 3600 * 1000; // tautan dipakai ulang selama sisa masa berlakunya > 2 jam (gambar tetap ter-cache)
+const signCache = new Map();
+const publicPrefix = () => `${STORAGE.url}/storage/v1/object/public/${STORAGE.bucket}/`;
+const pathOf = (url) => {
+  const pre = publicPrefix();
+  return typeof url === 'string' && url.startsWith(pre) ? decodeURIComponent(url.slice(pre.length).split(/[?#]/)[0]) : '';
+};
+
+/** Mengganti semua alamat file task-files di dalam jawaban dengan tautan bertanda tangan (di tempat). */
+async function signUrls(result) {
+  if (!result || typeof result !== 'object' || !STORAGE.url || !STORAGE.key) return result;
+  const spots = [];
+  const walk = (o, depth) => {
+    if (!o || typeof o !== 'object' || depth > 8) return;
+    for (const k of Object.keys(o)) {
+      const v = o[k];
+      if (typeof v === 'string') { const p = pathOf(v); if (p) spots.push([o, k, p]); }
+      else if (v && typeof v === 'object') walk(v, depth + 1);
+    }
+  };
+  walk(result, 0);
+  if (!spots.length) return result;
+  const now = Date.now();
+  const need = [...new Set(spots.map(s => s[2]))].filter(p => { const c = signCache.get(p); return !c || c.exp - now < SIGN_REUSE_MIN; });
+  for (let i = 0; i < need.length; i += 500) {
+    const paths = need.slice(i, i + 500);
+    try {
+      const r = await fetch(`${STORAGE.url}/storage/v1/object/sign/${STORAGE.bucket}`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + STORAGE.key, apikey: STORAGE.key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expiresIn: SIGN_TTL, paths })
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200));
+      for (const it of await r.json()) {
+        if (it && it.signedURL && it.path) signCache.set(it.path, { url: `${STORAGE.url}/storage/v1${it.signedURL}`, exp: now + SIGN_TTL * 1000 });
+      }
+    } catch (err) {
+      console.error('Tanda tangan tautan file gagal:', err.message);
+    }
+  }
+  if (signCache.size > 20000) { for (const [p, c] of signCache) if (c.exp < now) signCache.delete(p); }
+  for (const [o, k, p] of spots) { const c = signCache.get(p); if (c) o[k] = c.url; }
+  return result;
+}
+
+/** Menghapus file yang tidak dipakai lagi dari Storage. Kegagalan hanya dicatat. */
+async function deleteFiles(urls) {
+  const prefixes = [...new Set((urls || []).map(pathOf).filter(Boolean))];
+  if (!prefixes.length || !STORAGE.url || !STORAGE.key) return;
+  try {
+    const r = await fetch(`${STORAGE.url}/storage/v1/object/${STORAGE.bucket}`, {
+      method: 'DELETE',
+      headers: { Authorization: 'Bearer ' + STORAGE.key, apikey: STORAGE.key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prefixes })
+    });
+    if (!r.ok) console.error('Hapus file gagal: HTTP ' + r.status);
+    prefixes.forEach(p => signCache.delete(p));
+  } catch (err) {
+    console.error('Hapus file gagal:', err.message);
+  }
+}
+
+/** Alamat file di klien bisa berupa tautan bertanda tangan; dikembalikan ke bentuk penanda sebelum disimpan. */
+function unsignUrls(o, depth = 0) {
+  if (!o || typeof o !== 'object' || depth > 6) return o;
+  const signPre = `${STORAGE.url}/storage/v1/object/sign/${STORAGE.bucket}/`;
+  for (const k of Object.keys(o)) {
+    const v = o[k];
+    if (typeof v === 'string' && STORAGE.url && v.startsWith(signPre)) o[k] = publicPrefix() + v.slice(signPre.length).split(/[?#]/)[0];
+    else if (v && typeof v === 'object') unsignUrls(v, depth + 1);
+  }
+  return o;
+}
 
 /** data:<mime>;base64,... → URL publik di bucket task-files. String kosong bila tidak ada data. */
 async function uploadBase64(raw, fileName, mimeHint, kind) {
@@ -100,6 +180,23 @@ const PRE = {
     return [args[0], g];
   }
 };
+
+// ===========================================================================
+// PEMBATASAN PERCOBAAN LOGIN: username dikunci sementara setelah terlalu sering gagal.
+// ===========================================================================
+const LOGIN_MAX_FAIL = 10;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+async function loginLocked(username) {
+  const uname = String(username || '').trim().toLowerCase().slice(0, 60);
+  if (!uname) return false;
+  try {
+    return await store.recentLoginFailures(uname, new Date(Date.now() - LOGIN_WINDOW_MS).toISOString()) >= LOGIN_MAX_FAIL;
+  } catch (err) {
+    console.error('Cek pembatasan login gagal:', err.message);
+    return false;
+  }
+}
+const LOCKED_MSG = 'Terlalu banyak percobaan login yang gagal untuk akun ini. Coba lagi dalam 15 menit, atau minta admin mengatur ulang kata sandi.';
 
 // ===========================================================================
 // KEAKTIFAN USER
@@ -218,7 +315,7 @@ async function loginGoogle(a) {
   const result = await store.tx(() => app.loginAsUser_(uname));
   if (result && result.token) await store.insertActivity([{ username: uname, jenis: 'login', detail: 'Google' }]);
   else await store.insertActivity([{ username: uname, jenis: 'login_gagal', detail: (result && result.message) || '' }]);
-  return result;
+  return signUrls(result);
 }
 
 /** googleStatus(token): email Google yang terhubung ke user yang sedang login. */
@@ -331,21 +428,26 @@ async function call(name, args, headerToken) {
   if (Object.hasOwn(EXTRA, name)) return EXTRA[name](a);
   if (!Object.hasOwn(app.API, name)) throw new app.AppError('Fungsi tidak dikenal.');
   if (HEADER_TOKEN.has(name)) a = [headerToken].concat(a);
+  // Percobaan saat terkunci tidak dicatat sebagai gagal, supaya penyerang tidak bisa memperpanjang kunci terus-menerus.
+  if (name === 'loginUser' && await loginLocked(a[0])) return { success: false, message: LOCKED_MSG };
+  a = unsignUrls(a);
   if (PRE[name]) {
     if (!PUBLIC.has(name)) await store.tx(() => app.requireSession_(a[0]));
     a = await PRE[name](a);
   }
-  let actor = '', pushes = [];
+  let actor = '', pushes = [], files = [];
   const result = await store.tx(() => {
     app.takeActor_();
     app.takePushes_();
+    app.takeFileDeletes_();
     const r = app.API[name].apply(null, a);
     actor = app.takeActor_();
     pushes = app.takePushes_();
+    files = app.takeFileDeletes_();
     return r;
   });
-  await Promise.all([track(name, a, result, actor), sendPushes(pushes)]);
-  return result;
+  await Promise.all([track(name, a, result, actor), sendPushes(pushes), deleteFiles(files)]);
+  return signUrls(result);
 }
 
 module.exports = { call, configure, names: Object.keys(app.API).concat(Object.keys(EXTRA)) };

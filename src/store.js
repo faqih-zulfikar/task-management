@@ -171,6 +171,15 @@ async function firstActivity() {
   const res = await pool.query(`SELECT min(ts) AS ts FROM ${SCHEMA}.activity_log`);
   return res.rows[0] && res.rows[0].ts ? new Date(res.rows[0].ts).toISOString() : '';
 }
+/** Jumlah login gagal sebuah username sejak waktu tertentu, dihitung setelah login berhasil terakhirnya. */
+async function recentLoginFailures(username, sinceIso) {
+  await ensureActivity();
+  const res = await pool.query(
+    `SELECT count(*)::int AS n FROM ${SCHEMA}.activity_log WHERE username = $1 AND jenis = 'login_gagal' AND ts >= $2
+       AND ts > COALESCE((SELECT max(ts) FROM ${SCHEMA}.activity_log WHERE username = $1 AND jenis = 'login'), '-infinity'::timestamptz)`,
+    [username, sinceIso]);
+  return res.rows[0] ? Number(res.rows[0].n) : 0;
+}
 async function pruneActivity(days) {
   await pool.query(`DELETE FROM ${SCHEMA}.activity_log WHERE ts < now() - make_interval(days => $1)`, [days]);
 }
@@ -266,6 +275,7 @@ async function pushSubExists(endpoint, username) {
 
 module.exports = {
   SCHEMA, TABLES, connect, close, tx, sheet, setSheet, insertActivity, readActivity, lastSeen, firstActivity, pruneActivity, sessionUser,
+  recentLoginFailures,
   googleUser, googleEmailOf, setGoogleLink, removeGoogleLink,
   savePushSub, deletePushSub, pushSubsFor, pushSubExists
 };

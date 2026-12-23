@@ -144,13 +144,17 @@ Setiap kali `web/index.html` berubah, jalankan `npm run siapkan` (untuk Blogspot
 - Pesan login gagal sama untuk username tidak dikenal dan kata sandi salah.
 - Pengguna baru yang dibuat tanpa kata sandi mendapat kata sandi acak. Sebelumnya kata sandinya "pusakti".
 - Tombol **Database** membuka Table Editor Supabase (khusus Kapus, SPV/Kabid, dan Admin Bidang), menggantikan tautan Spreadsheet.
-- Lampiran disimpan di Supabase Storage (publik lewat tautan, maks 8 MB, hanya PDF dan gambar), menggantikan Google Drive.
+- Lampiran disimpan di Supabase Storage (bucket privat dengan tautan bertanda tangan, maks 8 MB, PDF, gambar, dan Office), menggantikan Google Drive.
 
 ## Keamanan
 
 - Tabel ada di schema `task_mgmt` dan akses peran `anon`/`authenticated` dicabut, jadi tidak terbuka lewat REST API Supabase. Hanya Edge Function yang membacanya.
 - Edge Function hanya menerima permintaan dari alamat di `ALLOWED_ORIGINS`.
-- Token sesi disimpan di database dalam bentuk hash, berlaku 6 jam, dan diperpanjang selama ada aktivitas.
+- Kata sandi disimpan dengan scrypt. Token sesi disimpan di database dalam bentuk hash, berlaku 6 jam, dan diperpanjang selama ada aktivitas. Di browser, token hanya ada di sessionStorage tab itu.
+- Setelah 10 kali gagal login dalam 15 menit, username itu dikunci sementara selama 15 menit. Percobaan saat terkunci tidak memperpanjang kunci.
+- Mengganti kata sandi menutup sesi di perangkat lain. Admin yang mengganti kata sandi atau menonaktifkan akun menutup semua sesi akun itu.
+- Notifikasi hanya dibuat server. Klien tidak bisa mengirim notifikasi sendiri.
 - `.env` dan `private/` berisi rahasia dan tidak boleh di-commit (sudah ada di `.gitignore`).
-- File di bucket `task-files` bisa dibuka siapa pun yang tahu tautannya, sama seperti berbagi "siapa saja yang memiliki link" di Google Drive. Nama filenya acak, jadi tidak bisa ditebak.
+- Bucket `task-files` (lampiran, PDF naskah, foto profil, galeri) privat. Database menyimpan alamat penanda file, dan setiap jawaban Edge Function menggantinya dengan tautan bertanda tangan yang berlaku 12 jam, hanya untuk data yang memang boleh dilihat user tersebut. Lampiran yang dihapus di aplikasi, atau milik tugas yang dihapus, juga dihapus dari Storage. Bucket dijadikan privat oleh `npm run deploy` (`scripts/bucket.js`).
+- Halaman memakai Content-Security-Policy: skrip hanya dari situs sendiri, Tailwind, cdnjs, dan Google Sign-In; koneksi hanya ke Supabase dan Google. pdf.js dan SheetJS dikunci dengan SRI, Tailwind dikunci ke versi 3.4.17, dan pdf.js dijalankan dengan `isEvalSupported: false` (CVE-2024-4367). Bila menambah layanan luar, daftarkan di tag CSP di `web/index.html`.
 - Proyek Supabase gratis dijeda bila tidak dipakai 7 hari. Aktifkan lagi dari dasbor Supabase bila aplikasi tidak bisa login.

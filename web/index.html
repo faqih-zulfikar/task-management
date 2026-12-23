@@ -2,6 +2,9 @@
 <html lang="id" data-theme="default">
 <head>
   <meta charset="UTF-8" />
+  <!-- Pembatas sumber skrip/koneksi (CSP). Bila menambah layanan luar, daftarkan di sini. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co https://accounts.google.com https://cdnjs.cloudflare.com; frame-src 'self' blob: https://accounts.google.com https://*.supabase.co; worker-src 'self' blob: https://cdnjs.cloudflare.com; manifest-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
   <meta name="theme-color" content="#005FAC" />
   <title>Task Management | from idea to impact</title>
@@ -22,13 +25,13 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
 
   <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 
   <!-- PDF.js untuk Ekstraksi Nota Dinas & Undangan -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 
   <!-- SheetJS (XLSX) untuk Ekspor Excel -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 
   <style>
     :root {
@@ -2387,7 +2390,6 @@
       try {
         const serialized = JSON.stringify({ user: userObj, token: sessionToken, page: activePageUnitId });
         sessionStorage.setItem(SESSION_KEY, serialized);
-        window.name = 'EA_SESSION:' + encodeURIComponent(serialized);
       } catch (e) {}
     }
 
@@ -2403,11 +2405,8 @@
         const fromStorage = parse(sessionStorage.getItem(SESSION_KEY));
         if (fromStorage) return fromStorage;
       } catch (e) {}
-      try {
-        if (window.name && window.name.indexOf('EA_SESSION:') === 0) {
-          return parse(decodeURIComponent(window.name.slice('EA_SESSION:'.length)));
-        }
-      } catch (e) {}
+      // Versi lama menyimpan sesi di window.name (bisa terbaca situs lain di tab yang sama): dibersihkan, tidak dibaca.
+      try { if (window.name && window.name.indexOf('EA_SESSION:') === 0) window.name = ''; } catch (e) {}
       return null;
     }
 
@@ -5330,7 +5329,7 @@
       const hasil = Array.isArray(d.hasil) ? d.hasil : [];
       const hBox = document.getElementById('det-hasil-list');
       hBox.innerHTML = hasil.length ? hasil.slice().reverse().map(function (h) {
-        const isImg = /^image\//.test(h.type || '') || /\.(png|jpe?g|webp|gif)$/i.test(h.url || '');
+        const isImg = /^image\//.test(h.type || '') || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(h.url || '');
         const canDel = h.by === me || role === 'manager';
         return '<div class="rounded-2xl border app-subtle overflow-hidden flex flex-col">' +
           (isImg
@@ -5757,7 +5756,7 @@
       try {
         if (window.pdfjsLib) {
           const arrayBuffer = await file.arrayBuffer();
-          const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+          const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise;
           for (let p = 1; p <= pdf.numPages; p++) {
             const page = await pdf.getPage(p);
             const content = await page.getTextContent();
@@ -7664,22 +7663,7 @@
     // =========================================================================
     // 16. NOTIFIKASI & SINKRONISASI BACKEND GAS
     // =========================================================================
-    function pushNotification(recipient, actorNama, title, message, targetType, targetId) {
-      const n = {
-        notif_id: 'NTF-' + Date.now() + '-' + Math.floor(Math.random() * 999),
-        recipient_username: String(recipient || 'all').toLowerCase(),
-        actor_nama: actorNama,
-        title: title,
-        message: message,
-        target_type: targetType || 'disposisi',
-        target_id: targetId || '',
-        is_read: false,
-        created_at: new Date().toISOString().slice(0, 16).replace('T', ' ')
-      };
-      notificationsList.unshift(n);
-      renderNotifications();
-      callGasMethod('saveNotification', [n]);
-    }
+    // Notifikasi hanya dibuat oleh server (lihat src/app.js, notifyTask_).
 
     function renderNotifications() {
       const badge = document.getElementById('notif-badge');

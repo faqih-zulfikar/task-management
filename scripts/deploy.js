@@ -5,6 +5,7 @@
  */
 const { spawnSync } = require('node:child_process');
 const { loadEnv, projectRef } = require('../src/env');
+const { ensureBucket } = require('./bucket');
 
 const env = loadEnv();
 const ref = projectRef(env);
@@ -25,4 +26,6 @@ if (env.VAPID_PRIVATE_KEY) {
     'VAPID_SUBJECT=' + (env.VAPID_SUBJECT || 'https://faqih-zulfikar.github.io/task-management/'), '--project-ref', ref], true);
 }
 supabase(['functions', 'deploy', 'task-api', '--project-ref', ref, '--no-verify-jwt', '--use-api']);
+// Setelah fungsi yang membuat tautan bertanda tangan aktif, bucket lampiran dijadikan privat.
+ensureBucket(env).catch((err) => { console.error('Gagal: ' + err.message); process.exitCode = 1; });
 console.log(`\nEdge Function aktif: https://${ref}.supabase.co/functions/v1/task-api`);

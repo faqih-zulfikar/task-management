@@ -666,6 +666,9 @@ function getDatabaseUrl(token) {
 // Notifikasi yang dibuat dalam transaksi berjalan; dikirim src/api.js sebagai Web Push setelah transaksi berhasil.
 let PUSHES = [];
 function takePushes_() { const p = PUSHES; PUSHES = []; return p; }
+// URL file yang tidak dipakai lagi; dihapus dari Storage oleh src/api.js setelah transaksi berhasil.
+let FILE_DELETES = [];
+function takeFileDeletes_() { const f = FILE_DELETES; FILE_DELETES = []; return f; }
 
 function createNotifications(items) {
   const ts = nowIso();
@@ -690,7 +693,10 @@ function createNotifications(items) {
   });
 }
 
-/** Notifikasi dari klien: pengirim selalu pengguna sesi. */
+/**
+ * Notifikasi dari klien. Tidak lagi dibuka lewat API (lihat module.exports): siapa pun yang login bisa memakainya
+ * untuk mengirim notifikasi berjudul bebas ke semua orang. Notifikasi kini hanya dibuat server.
+ */
 function saveNotification(token, notifObj) {
   const ctx = getSessionContext_(token);
   const n = Object.assign({}, notifObj || {}, { actor_username: ctx.username, actor_name: ctx.me.nama_lengkap, kategori: '' });
@@ -1046,6 +1052,7 @@ function removeTaskResult(token, taskId, resultId) {
   if (!item) throw new AppError('Lampiran tidak ditemukan.');
   if (item.by !== ctx.username && ctx.role !== 'manager') throw new AppError('Hanya pengunggah atau pemberi tugas yang dapat menghapus lampiran.');
   row.hasil_json = JSON.stringify(cur.hasil.filter(h => h.id !== resultId));
+  if (item.url) FILE_DELETES.push(item.url);
   pushRiwayat_(row, ctx.me.nama_lengkap || ctx.username, 'Menghapus lampiran ' + item.name);
   row.updated_at = nowIso();
   return { success: true };
@@ -1056,7 +1063,10 @@ function deleteDisposisi(token, dispId) {
   if (ctx.role !== 'manager') return { success: false, message: 'Hanya pemberi tugas atau atasan yang dapat menghapus.' };
   // Sub-tugas proyek yang dihapus tetap ada sebagai tugas mandiri.
   sheet('Disposisi').forEach(r => { if (String(r.parent_id || '') === ctx.task.id) r.parent_id = ''; });
-  return deleteRowById_('Disposisi', ctx.task.id);
+  const hasil = hydrateDisposisi(findRow_('Disposisi', 'id', ctx.task.id)).hasil;
+  const res = deleteRowById_('Disposisi', ctx.task.id);
+  if (res.success) hasil.forEach(h => { if (h.url) FILE_DELETES.push(h.url); });
+  return res;
 }
 
 // ===========================================================================
@@ -1084,8 +1094,12 @@ function saveUser_(data) {
       foto_url: fotoUrl || ex.foto_url || '',
       updated_at: ts
     });
-    // Akun dinonaktifkan atau password diganti: sesi lain milik akun itu ditutup.
+    // Akun dinonaktifkan: semua sesinya ditutup. Password diganti: sesi lain ditutup, kecuali sesi yang sedang dipakai
+    // (data.keep_session = sidik token, saat user mengganti password sendiri).
     if (String(ex.status).toLowerCase() !== 'aktif') setSheet('Sessions', sheet('Sessions').filter(s => s.username !== uname));
+    else if (data.password && String(data.password).trim()) {
+      setSheet('Sessions', sheet('Sessions').filter(s => s.username !== uname || (data.keep_session && s.token_hash === data.keep_session)));
+    }
     return { success: true, username: uname };
   }
   const pass = String(data.password || '').trim() || randomPassword();
@@ -1113,7 +1127,7 @@ function updateUserProfile(token, p) {
     role: ex.role, tim: ex.tim, unit_id: ex.unit_id, status: ex.status || 'Aktif', is_admin: ex.is_admin,
     jargon: p.jargon !== undefined ? p.jargon : ex.jargon,
     foto_url: p.foto_url !== undefined ? p.foto_url : ex.foto_url,
-    password: p.password || ''
+    password: p.password || '', keep_session: sha256(String(token || '').trim())
   });
 }
 
@@ -1405,10 +1419,10 @@ function saveGalleryCategories(token, list) {
 }
 
 module.exports = {
-  AppError, configure, seedDefaults, resetPassword, requireSession_, takeActor_, activityScope_, loginAsUser_, takePushes_,
+  AppError, configure, seedDefaults, resetPassword, requireSession_, takeActor_, activityScope_, loginAsUser_, takePushes_, takeFileDeletes_,
   API: {
     loginUser, logoutSession, fetchCoreUpdates, getDatabaseUrl,
-    createNaskahDinasAndDisposisi, updateDisposisi, deleteDisposisi, addTaskProgress, removeTaskResult, updateTaskResultDate, saveNotification,
+    createNaskahDinasAndDisposisi, updateDisposisi, deleteDisposisi, addTaskProgress, removeTaskResult, updateTaskResultDate,
     updateUserProfile, saveUserAdmin,
     saveUnit, moveUnit, deleteUnit, saveUnitsBulk, saveUsersBulk, assignUsers,
     saveGalleryPhoto, likeGalleryPhoto, saveGalleryCategories

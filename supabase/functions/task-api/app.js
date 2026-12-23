@@ -248,6 +248,15 @@ var require_store = __commonJS({
       const res = await pool.query(`SELECT min(ts) AS ts FROM ${SCHEMA}.activity_log`);
       return res.rows[0] && res.rows[0].ts ? new Date(res.rows[0].ts).toISOString() : "";
     }
+    async function recentLoginFailures(username, sinceIso) {
+      await ensureActivity();
+      const res = await pool.query(
+        `SELECT count(*)::int AS n FROM ${SCHEMA}.activity_log WHERE username = $1 AND jenis = 'login_gagal' AND ts >= $2
+       AND ts > COALESCE((SELECT max(ts) FROM ${SCHEMA}.activity_log WHERE username = $1 AND jenis = 'login'), '-infinity'::timestamptz)`,
+        [username, sinceIso]
+      );
+      return res.rows[0] ? Number(res.rows[0].n) : 0;
+    }
     async function pruneActivity(days) {
       await pool.query(`DELETE FROM ${SCHEMA}.activity_log WHERE ts < now() - make_interval(days => $1)`, [days]);
     }
@@ -347,6 +356,7 @@ var require_store = __commonJS({
       firstActivity,
       pruneActivity,
       sessionUser,
+      recentLoginFailures,
       googleUser,
       googleEmailOf,
       setGoogleLink,
@@ -1222,6 +1232,12 @@ var require_app = __commonJS({
       PUSHES = [];
       return p;
     }
+    var FILE_DELETES = [];
+    function takeFileDeletes_() {
+      const f = FILE_DELETES;
+      FILE_DELETES = [];
+      return f;
+    }
     function createNotifications(items) {
       const ts = nowIso();
       (items || []).forEach((it, idx) => {
@@ -1247,14 +1263,6 @@ var require_app = __commonJS({
           body: ((row.actor_name ? row.actor_name + ": " : "") + row.message).slice(0, 240)
         });
       });
-    }
-    function saveNotification(token, notifObj) {
-      const ctx = getSessionContext_(token);
-      const n = Object.assign({}, notifObj || {}, { actor_username: ctx.username, actor_name: ctx.me.nama_lengkap, kategori: "" });
-      if (n.id && findRow_("Notifications", "id", n.id)) delete n.id;
-      if (n.notif_id && findRow_("Notifications", "id", n.notif_id)) delete n.notif_id;
-      createNotifications([n]);
-      return { success: true, id: n.notif_id || n.id || "" };
     }
     function getSpvAndAssignedLeads(users, picList, leadPic) {
       const targets = /* @__PURE__ */ new Set();
@@ -1635,6 +1643,7 @@ var require_app = __commonJS({
       if (!item) throw new AppError("Lampiran tidak ditemukan.");
       if (item.by !== ctx.username && ctx.role !== "manager") throw new AppError("Hanya pengunggah atau pemberi tugas yang dapat menghapus lampiran.");
       row.hasil_json = JSON.stringify(cur.hasil.filter((h) => h.id !== resultId));
+      if (item.url) FILE_DELETES.push(item.url);
       pushRiwayat_(row, ctx.me.nama_lengkap || ctx.username, "Menghapus lampiran " + item.name);
       row.updated_at = nowIso();
       return { success: true };
@@ -1645,7 +1654,12 @@ var require_app = __commonJS({
       sheet("Disposisi").forEach((r) => {
         if (String(r.parent_id || "") === ctx.task.id) r.parent_id = "";
       });
-      return deleteRowById_("Disposisi", ctx.task.id);
+      const hasil = hydrateDisposisi(findRow_("Disposisi", "id", ctx.task.id)).hasil;
+      const res = deleteRowById_("Disposisi", ctx.task.id);
+      if (res.success) hasil.forEach((h) => {
+        if (h.url) FILE_DELETES.push(h.url);
+      });
+      return res;
     }
     function saveUser_(data) {
       const uname = String(data.username || "").trim().toLowerCase();
@@ -1670,6 +1684,9 @@ var require_app = __commonJS({
           updated_at: ts
         });
         if (String(ex.status).toLowerCase() !== "aktif") setSheet("Sessions", sheet("Sessions").filter((s) => s.username !== uname));
+        else if (data.password && String(data.password).trim()) {
+          setSheet("Sessions", sheet("Sessions").filter((s) => s.username !== uname || data.keep_session && s.token_hash === data.keep_session));
+        }
         return { success: true, username: uname };
       }
       const pass = String(data.password || "").trim() || randomPassword();
@@ -1706,7 +1723,8 @@ var require_app = __commonJS({
         is_admin: ex.is_admin,
         jargon: p.jargon !== void 0 ? p.jargon : ex.jargon,
         foto_url: p.foto_url !== void 0 ? p.foto_url : ex.foto_url,
-        password: p.password || ""
+        password: p.password || "",
+        keep_session: sha256(String(token || "").trim())
       });
     }
     function saveUserAdmin(token, payload) {
@@ -2013,6 +2031,7 @@ var require_app = __commonJS({
       activityScope_,
       loginAsUser_,
       takePushes_,
+      takeFileDeletes_,
       API: {
         loginUser,
         logoutSession,
@@ -2024,7 +2043,6 @@ var require_app = __commonJS({
         addTaskProgress,
         removeTaskResult,
         updateTaskResultDate,
-        saveNotification,
         updateUserProfile,
         saveUserAdmin,
         saveUnit,
@@ -2049,7 +2067,7 @@ var require_api = __commonJS({
     var store = require_store();
     var webpush = require_webpush();
     var app = require_app();
-    var HEADER_TOKEN = /* @__PURE__ */ new Set(["saveNotification", "likeGalleryPhoto", "saveGalleryPhoto", "saveGalleryCategories", "getDatabaseUrl"]);
+    var HEADER_TOKEN = /* @__PURE__ */ new Set(["likeGalleryPhoto", "saveGalleryPhoto", "saveGalleryCategories", "getDatabaseUrl"]);
     var PUBLIC = /* @__PURE__ */ new Set(["loginUser", "logoutSession"]);
     var STORAGE = { url: "", key: "", bucket: "task-files" };
     var GOOGLE = { clientId: "" };
@@ -2077,6 +2095,84 @@ var require_api = __commonJS({
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
       "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx"
     };
+    var SIGN_TTL = 12 * 3600;
+    var SIGN_REUSE_MIN = 2 * 3600 * 1e3;
+    var signCache = /* @__PURE__ */ new Map();
+    var publicPrefix = () => `${STORAGE.url}/storage/v1/object/public/${STORAGE.bucket}/`;
+    var pathOf = (url) => {
+      const pre = publicPrefix();
+      return typeof url === "string" && url.startsWith(pre) ? decodeURIComponent(url.slice(pre.length).split(/[?#]/)[0]) : "";
+    };
+    async function signUrls(result) {
+      if (!result || typeof result !== "object" || !STORAGE.url || !STORAGE.key) return result;
+      const spots = [];
+      const walk = (o, depth) => {
+        if (!o || typeof o !== "object" || depth > 8) return;
+        for (const k of Object.keys(o)) {
+          const v = o[k];
+          if (typeof v === "string") {
+            const p = pathOf(v);
+            if (p) spots.push([o, k, p]);
+          } else if (v && typeof v === "object") walk(v, depth + 1);
+        }
+      };
+      walk(result, 0);
+      if (!spots.length) return result;
+      const now = Date.now();
+      const need = [...new Set(spots.map((s) => s[2]))].filter((p) => {
+        const c = signCache.get(p);
+        return !c || c.exp - now < SIGN_REUSE_MIN;
+      });
+      for (let i = 0; i < need.length; i += 500) {
+        const paths = need.slice(i, i + 500);
+        try {
+          const r = await fetch(`${STORAGE.url}/storage/v1/object/sign/${STORAGE.bucket}`, {
+            method: "POST",
+            headers: { Authorization: "Bearer " + STORAGE.key, apikey: STORAGE.key, "Content-Type": "application/json" },
+            body: JSON.stringify({ expiresIn: SIGN_TTL, paths })
+          });
+          if (!r.ok) throw new Error("HTTP " + r.status + " " + (await r.text().catch(() => "")).slice(0, 200));
+          for (const it of await r.json()) {
+            if (it && it.signedURL && it.path) signCache.set(it.path, { url: `${STORAGE.url}/storage/v1${it.signedURL}`, exp: now + SIGN_TTL * 1e3 });
+          }
+        } catch (err) {
+          console.error("Tanda tangan tautan file gagal:", err.message);
+        }
+      }
+      if (signCache.size > 2e4) {
+        for (const [p, c] of signCache) if (c.exp < now) signCache.delete(p);
+      }
+      for (const [o, k, p] of spots) {
+        const c = signCache.get(p);
+        if (c) o[k] = c.url;
+      }
+      return result;
+    }
+    async function deleteFiles(urls) {
+      const prefixes = [...new Set((urls || []).map(pathOf).filter(Boolean))];
+      if (!prefixes.length || !STORAGE.url || !STORAGE.key) return;
+      try {
+        const r = await fetch(`${STORAGE.url}/storage/v1/object/${STORAGE.bucket}`, {
+          method: "DELETE",
+          headers: { Authorization: "Bearer " + STORAGE.key, apikey: STORAGE.key, "Content-Type": "application/json" },
+          body: JSON.stringify({ prefixes })
+        });
+        if (!r.ok) console.error("Hapus file gagal: HTTP " + r.status);
+        prefixes.forEach((p) => signCache.delete(p));
+      } catch (err) {
+        console.error("Hapus file gagal:", err.message);
+      }
+    }
+    function unsignUrls(o, depth = 0) {
+      if (!o || typeof o !== "object" || depth > 6) return o;
+      const signPre = `${STORAGE.url}/storage/v1/object/sign/${STORAGE.bucket}/`;
+      for (const k of Object.keys(o)) {
+        const v = o[k];
+        if (typeof v === "string" && STORAGE.url && v.startsWith(signPre)) o[k] = publicPrefix() + v.slice(signPre.length).split(/[?#]/)[0];
+        else if (v && typeof v === "object") unsignUrls(v, depth + 1);
+      }
+      return o;
+    }
     async function uploadBase64(raw, fileName, mimeHint, kind) {
       const s = String(raw || "").trim();
       if (!s) return "";
@@ -2137,6 +2233,19 @@ var require_api = __commonJS({
         return [args[0], g];
       }
     };
+    var LOGIN_MAX_FAIL = 10;
+    var LOGIN_WINDOW_MS = 15 * 60 * 1e3;
+    async function loginLocked(username) {
+      const uname = String(username || "").trim().toLowerCase().slice(0, 60);
+      if (!uname) return false;
+      try {
+        return await store.recentLoginFailures(uname, new Date(Date.now() - LOGIN_WINDOW_MS).toISOString()) >= LOGIN_MAX_FAIL;
+      } catch (err) {
+        console.error("Cek pembatasan login gagal:", err.message);
+        return false;
+      }
+    }
+    var LOCKED_MSG = "Terlalu banyak percobaan login yang gagal untuk akun ini. Coba lagi dalam 15 menit, atau minta admin mengatur ulang kata sandi.";
     var MODUL = {
       createNaskahDinasAndDisposisi: "Naskah Dinas & Disposisi",
       updateDisposisi: "Disposisi & Tugas",
@@ -2252,7 +2361,7 @@ var require_api = __commonJS({
       const result = await store.tx(() => app.loginAsUser_(uname));
       if (result && result.token) await store.insertActivity([{ username: uname, jenis: "login", detail: "Google" }]);
       else await store.insertActivity([{ username: uname, jenis: "login_gagal", detail: result && result.message || "" }]);
-      return result;
+      return signUrls(result);
     }
     async function googleStatus(a) {
       const uname = await sessionOf(a[0]);
@@ -2357,21 +2466,25 @@ var require_api = __commonJS({
       if (Object.hasOwn(EXTRA, name)) return EXTRA[name](a);
       if (!Object.hasOwn(app.API, name)) throw new app.AppError("Fungsi tidak dikenal.");
       if (HEADER_TOKEN.has(name)) a = [headerToken].concat(a);
+      if (name === "loginUser" && await loginLocked(a[0])) return { success: false, message: LOCKED_MSG };
+      a = unsignUrls(a);
       if (PRE[name]) {
         if (!PUBLIC.has(name)) await store.tx(() => app.requireSession_(a[0]));
         a = await PRE[name](a);
       }
-      let actor = "", pushes = [];
+      let actor = "", pushes = [], files = [];
       const result = await store.tx(() => {
         app.takeActor_();
         app.takePushes_();
+        app.takeFileDeletes_();
         const r = app.API[name].apply(null, a);
         actor = app.takeActor_();
         pushes = app.takePushes_();
+        files = app.takeFileDeletes_();
         return r;
       });
-      await Promise.all([track(name, a, result, actor), sendPushes(pushes)]);
-      return result;
+      await Promise.all([track(name, a, result, actor), sendPushes(pushes), deleteFiles(files)]);
+      return signUrls(result);
     }
     module.exports = { call, configure, names: Object.keys(app.API).concat(Object.keys(EXTRA)) };
   }
