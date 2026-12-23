@@ -663,20 +663,31 @@ function getDatabaseUrl(token) {
 // ===========================================================================
 // ENDPOINT: TUGAS / DISPOSISI
 // ===========================================================================
+// Notifikasi yang dibuat dalam transaksi berjalan; dikirim src/api.js sebagai Web Push setelah transaksi berhasil.
+let PUSHES = [];
+function takePushes_() { const p = PUSHES; PUSHES = []; return p; }
+
 function createNotifications(items) {
   const ts = nowIso();
-  (items || []).forEach((it, idx) => appendRow_('Notifications', {
-    id: String(it.notif_id || it.id || ('NOTIF-' + Date.now() + '-' + idx + '-' + randId())),
-    recipient_username: String(it.recipient_username || 'all').trim().toLowerCase(),
-    actor_username: String(it.actor_username || '').trim(),
-    actor_name: String(it.actor_name || it.actor_nama || '').trim(),
-    disposisi_id: String(it.disposisi_id || it.target_id || '').trim(),
-    title: String(it.title || 'Notifikasi').trim(),
-    message: String(it.message || '').trim(),
-    is_read: false,
-    created_at: String(it.created_at || ts),
-    kategori: String(it.kategori || '').trim().slice(0, 40)
-  }));
+  (items || []).forEach((it, idx) => {
+    const row = {
+      id: String(it.notif_id || it.id || ('NOTIF-' + Date.now() + '-' + idx + '-' + randId())),
+      recipient_username: String(it.recipient_username || 'all').trim().toLowerCase(),
+      actor_username: String(it.actor_username || '').trim(),
+      actor_name: String(it.actor_name || it.actor_nama || '').trim(),
+      disposisi_id: String(it.disposisi_id || it.target_id || '').trim(),
+      title: String(it.title || 'Notifikasi').trim(),
+      message: String(it.message || '').trim(),
+      is_read: false,
+      created_at: String(it.created_at || ts),
+      kategori: String(it.kategori || '').trim().slice(0, 40)
+    };
+    appendRow_('Notifications', row);
+    PUSHES.push({
+      to: row.recipient_username, actor: row.actor_username.toLowerCase(), id: row.id, task: row.disposisi_id,
+      title: row.title.slice(0, 120), body: ((row.actor_name ? row.actor_name + ': ' : '') + row.message).slice(0, 240)
+    });
+  });
 }
 
 /** Notifikasi dari klien: pengirim selalu pengguna sesi. */
@@ -1394,7 +1405,7 @@ function saveGalleryCategories(token, list) {
 }
 
 module.exports = {
-  AppError, configure, seedDefaults, resetPassword, requireSession_, takeActor_, activityScope_, loginAsUser_,
+  AppError, configure, seedDefaults, resetPassword, requireSession_, takeActor_, activityScope_, loginAsUser_, takePushes_,
   API: {
     loginUser, logoutSession, fetchCoreUpdates, getDatabaseUrl,
     createNaskahDinasAndDisposisi, updateDisposisi, deleteDisposisi, addTaskProgress, removeTaskResult, updateTaskResultDate, saveNotification,

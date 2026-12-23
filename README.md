@@ -22,6 +22,22 @@ Halaman memanggil `https://<project-ref>.supabase.co/functions/v1/task-api/<fung
 - **Administrasi**: menu berisi **User Management** (struktur organisasi, pegawai, hak akses) dan **Keaktifan User**. Keaktifan User hanya untuk Super Admin, Kapus/Eselon I, SPV/Kabid, dan Admin Bidang, dan hanya menampilkan user dalam cakupan mereka. Isinya: user aktif, total login, perubahan data, login gagal, grafik login dan perubahan data per hari, heatmap jam aktif, status keaktifan (aktif ≤7 hari, kurang aktif 8–30 hari, tidak aktif >30 hari, belum pernah), halaman paling sering dibuka, perubahan per modul, tabel per user, dan ekspor CSV. Datanya dari tabel `activity_log`, yang diisi server saat login (berhasil atau gagal), saat halaman dibuka, dan saat data disimpan. Tabel ini tidak dimuat bersama tabel lain, jadi tidak memperlambat aplikasi; log lebih dari 400 hari dipangkas otomatis. Aktivitas sebelum fitur ini dipasang tidak tercatat.
 - **Kaleidoskop**: laporan per tahun, semester, triwulan, atau bulan, berisi angka kunci, linimasa kegiatan, produk dan prototipe, galeri momen, serta apresiasi. Bisa dicetak atau disimpan sebagai PDF dari browser.
 
+## Notifikasi di HP dan laptop (Web Push)
+
+Notifikasi yang masuk ke lonceng (tugas baru, progres, perubahan status, dan lainnya) juga bisa muncul di layar perangkat walau aplikasi tertutup. Tiap user mengaktifkannya per perangkat di **Edit Profil → Notifikasi di Perangkat Ini**, lengkap dengan tombol **Kirim Uji**. Menekan notifikasi membuka tugas terkait. Tugas rahasia tetap hanya bertuliskan "Tugas rahasia".
+
+| Perangkat | Syarat |
+|---|---|
+| Android | Chrome, Edge, Firefox, atau Samsung Internet |
+| iPhone/iPad | iOS 16.4 ke atas, aplikasi **dipasang ke Layar Utama** lalu dibuka dari ikonnya |
+| Laptop | Chrome, Edge, Firefox, atau Safari |
+
+Hanya versi GitHub Pages yang bisa, karena Web Push butuh service worker di alamat situs. Di versi Blogspot, bagian ini berisi tautan ke versi GitHub.
+
+Cara kerjanya: browser mendaftarkan langganan ke tabel `push_subs` (dibuat sendiri oleh Edge Function). Setiap kali server membuat notifikasi lonceng, Edge Function mengirim Web Push terenkripsi (RFC 8291, kunci VAPID) ke perangkat penerima, kecuali perangkat pembuatnya. Langganan yang sudah tidak berlaku dihapus otomatis. Saat logout, perangkat itu dilepas dari akun; saat login lagi, langganan yang sudah diizinkan dipasang ke akun yang login. Pengirimannya ada di `src/webpush.js`, tanpa Firebase dan tanpa pustaka tambahan.
+
+Kunci VAPID dibuat sekali dengan `npm run vapid` (menambah `VAPID_PUBLIC_KEY` dan `VAPID_PRIVATE_KEY` ke `.env`), lalu `npm run deploy`. Jangan mengganti kunci tanpa alasan: semua perangkat harus mengaktifkan notifikasi lagi.
+
 ## Login dengan Google
 
 Selain username dan kata sandi, user bisa masuk dengan akun Google (Gmail). Akun Google tidak membuat user baru: user masuk dulu dengan username dan kata sandi, lalu menekan **Hubungkan** di **Edit Profil → Login dengan Google**. Setelah itu tombol Google di halaman login bisa dipakai. Satu akun Google hanya untuk satu user. Akun bisa diputus dari tempat yang sama.
@@ -77,6 +93,7 @@ Perlu Node.js 22 atau lebih baru.
 | `npm run serve` | Menyajikan `docs/` di `http://localhost:8080` untuk uji lokal |
 | `npm run reset-password -- <username> [kataSandi]` | Mengatur ulang kata sandi satu akun. Tanpa kata sandi, dibuatkan yang acak |
 | `npm run build:blogger` | Membuat `dist/app.html` dan `dist/tema-blogger.xml` untuk versi Blogspot, tanpa mengunggah |
+| `npm run vapid` | Membuat kunci VAPID untuk notifikasi Web Push (sekali) |
 | `npm run siapkan` | Build versi Blogspot, lalu mengunggah halaman, foto latar login, dan ikon ke bucket `task-web` |
 
 ## Versi Blogspot

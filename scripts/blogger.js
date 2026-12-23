@@ -199,6 +199,7 @@ function buildApp(bgUrl) {
     '  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />\n' +
     '  <meta name="apple-mobile-web-app-title" content="Task Mgmt" />' +
     page.slice(pwaEnd + '<meta name="apple-mobile-web-app-title" content="Task Mgmt" />'.length);
+  page = replaceOnce(page, 'const WEB_PUSH_SITE = true;', 'const WEB_PUSH_SITE = false; // Blogger tidak bisa menyajikan service worker', 'penanda Web Push');
   page = replaceOnce(page, "navigator.serviceWorker.register('sw.js').catch(function () {});",
     '/* Versi Blogspot tanpa service worker. */', 'pendaftaran service worker');
 

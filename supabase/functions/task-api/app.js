@@ -292,6 +292,47 @@ var require_store = __commonJS({
       await ensureGoogle();
       await pool.query(`DELETE FROM ${SCHEMA}.google_links WHERE username = $1`, [username]);
     }
+    var pushEnsured = null;
+    function ensurePush() {
+      if (!pushEnsured) {
+        const stmts = [
+          `CREATE TABLE IF NOT EXISTS ${SCHEMA}.push_subs (endpoint text PRIMARY KEY, username text NOT NULL, p256dh text NOT NULL, auth text NOT NULL, user_agent text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now())`,
+          `CREATE INDEX IF NOT EXISTS push_subs_user ON ${SCHEMA}.push_subs (username)`,
+          `REVOKE ALL ON ${SCHEMA}.push_subs FROM anon, authenticated`
+        ];
+        pushEnsured = stmts.reduce((p, sql) => p.then(() => pool.query(sql)), Promise.resolve()).catch((err) => {
+          pushEnsured = null;
+          throw err;
+        });
+      }
+      return pushEnsured;
+    }
+    async function savePushSub(username, s, userAgent) {
+      await ensurePush();
+      await pool.query(
+        `INSERT INTO ${SCHEMA}.push_subs (endpoint, username, p256dh, auth, user_agent) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (endpoint) DO UPDATE SET username = EXCLUDED.username, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, user_agent = EXCLUDED.user_agent, created_at = now()`,
+        [s.endpoint, username, s.p256dh, s.auth, userAgent || ""]
+      );
+      await pool.query(
+        `DELETE FROM ${SCHEMA}.push_subs WHERE username = $1 AND endpoint NOT IN (SELECT endpoint FROM ${SCHEMA}.push_subs WHERE username = $1 ORDER BY created_at DESC LIMIT 10)`,
+        [username]
+      );
+    }
+    async function deletePushSub(endpoint) {
+      await ensurePush();
+      await pool.query(`DELETE FROM ${SCHEMA}.push_subs WHERE endpoint = $1`, [endpoint]);
+    }
+    async function pushSubsFor(usernames) {
+      await ensurePush();
+      const res = usernames ? await pool.query(`SELECT endpoint, username, p256dh, auth FROM ${SCHEMA}.push_subs WHERE username = ANY($1)`, [usernames]) : await pool.query(`SELECT endpoint, username, p256dh, auth FROM ${SCHEMA}.push_subs`);
+      return res.rows;
+    }
+    async function pushSubExists(endpoint, username) {
+      await ensurePush();
+      const res = await pool.query(`SELECT 1 FROM ${SCHEMA}.push_subs WHERE endpoint = $1 AND username = $2`, [endpoint, username]);
+      return res.rows.length > 0;
+    }
     module.exports = {
       SCHEMA,
       TABLES,
@@ -309,8 +350,116 @@ var require_store = __commonJS({
       googleUser,
       googleEmailOf,
       setGoogleLink,
-      removeGoogleLink
+      removeGoogleLink,
+      savePushSub,
+      deletePushSub,
+      pushSubsFor,
+      pushSubExists
     };
+  }
+});
+
+// src/webpush.js
+var require_webpush = __commonJS({
+  "src/webpush.js"(exports, module) {
+    "use strict";
+    var nodeCrypto = __require("node:crypto");
+    var subtle = () => globalThis.crypto && globalThis.crypto.subtle || nodeCrypto.webcrypto.subtle;
+    var randomBytes = (n) => new Uint8Array(nodeCrypto.randomBytes(n));
+    var enc = new TextEncoder();
+    var b64u = (buf) => Buffer.from(buf).toString("base64url");
+    var unb64u = (s) => new Uint8Array(Buffer.from(String(s || ""), "base64url"));
+    var concat = (...parts) => {
+      const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let o = 0;
+      for (const p of parts) {
+        out.set(p, o);
+        o += p.length;
+      }
+      return out;
+    };
+    async function hmac(key, data) {
+      const k = await subtle().importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      return new Uint8Array(await subtle().sign("HMAC", k, data));
+    }
+    var VAPID = { publicKey: "", privateKey: "", subject: "", signKey: null };
+    function configure(c) {
+      VAPID.publicKey = String(c.publicKey || "").trim();
+      VAPID.privateKey = String(c.privateKey || "").trim();
+      VAPID.subject = String(c.subject || "").trim();
+      VAPID.signKey = null;
+    }
+    var enabled = () => !!(VAPID.publicKey && VAPID.privateKey && VAPID.subject);
+    async function signingKey() {
+      if (!VAPID.signKey) {
+        const pub = unb64u(VAPID.publicKey);
+        if (pub.length !== 65 || pub[0] !== 4) throw new Error("VAPID_PUBLIC_KEY tidak valid.");
+        VAPID.signKey = await subtle().importKey("jwk", {
+          kty: "EC",
+          crv: "P-256",
+          x: b64u(pub.slice(1, 33)),
+          y: b64u(pub.slice(33)),
+          d: VAPID.privateKey,
+          ext: true
+        }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+      }
+      return VAPID.signKey;
+    }
+    async function vapidHeader(endpoint) {
+      const head = b64u(enc.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+      const claims = b64u(enc.encode(JSON.stringify({
+        aud: new URL(endpoint).origin,
+        exp: Math.floor(Date.now() / 1e3) + 12 * 3600,
+        sub: VAPID.subject
+      })));
+      const sig = await subtle().sign({ name: "ECDSA", hash: "SHA-256" }, await signingKey(), enc.encode(head + "." + claims));
+      return `vapid t=${head}.${claims}.${b64u(sig)}, k=${VAPID.publicKey}`;
+    }
+    async function encrypt(p256dh, authSecret, plaintext) {
+      const uaPublic = unb64u(p256dh), auth = unb64u(authSecret);
+      if (uaPublic.length !== 65 || auth.length < 16) throw new Error("Kunci langganan tidak valid.");
+      const local = await subtle().generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+      const asPublic = new Uint8Array(await subtle().exportKey("raw", local.publicKey));
+      const uaKey = await subtle().importKey("raw", uaPublic, { name: "ECDH", namedCurve: "P-256" }, false, []);
+      const ecdh = new Uint8Array(await subtle().deriveBits({ name: "ECDH", public: uaKey }, local.privateKey, 256));
+      const prkKey = await hmac(auth, ecdh);
+      const ikm = await hmac(prkKey, concat(enc.encode("WebPush: info\0"), uaPublic, asPublic, new Uint8Array([1])));
+      const salt = randomBytes(16);
+      const prk = await hmac(salt, ikm);
+      const cek = (await hmac(prk, concat(enc.encode("Content-Encoding: aes128gcm\0"), new Uint8Array([1])))).slice(0, 16);
+      const nonce = (await hmac(prk, concat(enc.encode("Content-Encoding: nonce\0"), new Uint8Array([1])))).slice(0, 12);
+      const key = await subtle().importKey("raw", cek, { name: "AES-GCM" }, false, ["encrypt"]);
+      const record = concat(enc.encode(plaintext), new Uint8Array([2]));
+      const cipher = new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: nonce }, key, record));
+      const rs = new Uint8Array(4);
+      new DataView(rs.buffer).setUint32(0, 4096);
+      return concat(salt, rs, new Uint8Array([asPublic.length]), asPublic, cipher);
+    }
+    async function send(sub, payload, opts = {}) {
+      if (!enabled()) return { ok: false, gone: false, status: 0 };
+      const body = await encrypt(sub.p256dh, sub.auth, JSON.stringify(payload));
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs || 8e3);
+      try {
+        const r = await fetch(sub.endpoint, {
+          method: "POST",
+          body,
+          signal: ctrl.signal,
+          headers: {
+            Authorization: await vapidHeader(sub.endpoint),
+            "Content-Encoding": "aes128gcm",
+            "Content-Type": "application/octet-stream",
+            TTL: String(opts.ttl || 86400),
+            Urgency: opts.urgency || "normal"
+          }
+        });
+        await r.arrayBuffer().catch(() => null);
+        return { ok: r.status >= 200 && r.status < 300, gone: r.status === 404 || r.status === 410, status: r.status };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    module.exports = { configure, enabled, send, encrypt, vapidHeader, publicKey: () => VAPID.publicKey };
   }
 });
 
@@ -1067,20 +1216,37 @@ var require_app = __commonJS({
       if (!ctx.acc.can_manage_structure && !ctx.me.is_admin) throw new AppError("Database hanya tersedia untuk Kapus/Eselon I, SPV/Kabid, dan Admin Bidang.");
       return { success: true, spreadsheetUrl: CONFIG.projectRef ? "https://supabase.com/dashboard/project/" + CONFIG.projectRef + "/editor" : "" };
     }
+    var PUSHES = [];
+    function takePushes_() {
+      const p = PUSHES;
+      PUSHES = [];
+      return p;
+    }
     function createNotifications(items) {
       const ts = nowIso();
-      (items || []).forEach((it, idx) => appendRow_("Notifications", {
-        id: String(it.notif_id || it.id || "NOTIF-" + Date.now() + "-" + idx + "-" + randId()),
-        recipient_username: String(it.recipient_username || "all").trim().toLowerCase(),
-        actor_username: String(it.actor_username || "").trim(),
-        actor_name: String(it.actor_name || it.actor_nama || "").trim(),
-        disposisi_id: String(it.disposisi_id || it.target_id || "").trim(),
-        title: String(it.title || "Notifikasi").trim(),
-        message: String(it.message || "").trim(),
-        is_read: false,
-        created_at: String(it.created_at || ts),
-        kategori: String(it.kategori || "").trim().slice(0, 40)
-      }));
+      (items || []).forEach((it, idx) => {
+        const row = {
+          id: String(it.notif_id || it.id || "NOTIF-" + Date.now() + "-" + idx + "-" + randId()),
+          recipient_username: String(it.recipient_username || "all").trim().toLowerCase(),
+          actor_username: String(it.actor_username || "").trim(),
+          actor_name: String(it.actor_name || it.actor_nama || "").trim(),
+          disposisi_id: String(it.disposisi_id || it.target_id || "").trim(),
+          title: String(it.title || "Notifikasi").trim(),
+          message: String(it.message || "").trim(),
+          is_read: false,
+          created_at: String(it.created_at || ts),
+          kategori: String(it.kategori || "").trim().slice(0, 40)
+        };
+        appendRow_("Notifications", row);
+        PUSHES.push({
+          to: row.recipient_username,
+          actor: row.actor_username.toLowerCase(),
+          id: row.id,
+          task: row.disposisi_id,
+          title: row.title.slice(0, 120),
+          body: ((row.actor_name ? row.actor_name + ": " : "") + row.message).slice(0, 240)
+        });
+      });
     }
     function saveNotification(token, notifObj) {
       const ctx = getSessionContext_(token);
@@ -1846,6 +2012,7 @@ var require_app = __commonJS({
       takeActor_,
       activityScope_,
       loginAsUser_,
+      takePushes_,
       API: {
         loginUser,
         logoutSession,
@@ -1880,6 +2047,7 @@ var require_api = __commonJS({
     "use strict";
     var crypto = __require("node:crypto");
     var store = require_store();
+    var webpush = require_webpush();
     var app = require_app();
     var HEADER_TOKEN = /* @__PURE__ */ new Set(["saveNotification", "likeGalleryPhoto", "saveGalleryPhoto", "saveGalleryCategories", "getDatabaseUrl"]);
     var PUBLIC = /* @__PURE__ */ new Set(["loginUser", "logoutSession"]);
@@ -1887,6 +2055,7 @@ var require_api = __commonJS({
     var GOOGLE = { clientId: "" };
     function configure(c) {
       GOOGLE.clientId = String(c.googleClientId || "").trim();
+      webpush.configure({ publicKey: c.vapidPublicKey, privateKey: c.vapidPrivateKey, subject: c.vapidSubject });
       if (c.storageUrl) STORAGE.url = c.storageUrl.replace(/\/+$/, "");
       if (c.storageKey) STORAGE.key = c.storageKey;
       app.configure({ superAdmins: c.superAdmins || [], projectRef: c.projectRef || "" });
@@ -2104,7 +2273,85 @@ var require_api = __commonJS({
       await store.insertActivity([{ username: uname, jenis: "ubah", detail: "Profil Pengguna" }]);
       return { success: true };
     }
-    var EXTRA = { logPageView, getUserActivity, googleConfig, loginGoogle, googleStatus, linkGoogle, unlinkGoogle };
+    var PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)$/;
+    function cleanSub(s) {
+      const endpoint = String(s && s.endpoint || "").trim();
+      const keys = s && s.keys || {};
+      const p256dh = String(keys.p256dh || "").trim(), auth = String(keys.auth || "").trim();
+      let host = "";
+      try {
+        const u = new URL(endpoint);
+        if (u.protocol === "https:") host = u.hostname;
+      } catch {
+      }
+      if (!host || !PUSH_HOSTS.test(host) || endpoint.length > 1e3) throw new app.AppError("Alamat langganan notifikasi tidak dikenal.");
+      if (!/^[A-Za-z0-9_-]{80,100}$/.test(p256dh) || !/^[A-Za-z0-9_-]{16,40}$/.test(auth)) throw new app.AppError("Kunci langganan notifikasi tidak valid.");
+      return { endpoint, p256dh, auth };
+    }
+    async function pushConfig() {
+      return { success: true, public_key: webpush.enabled() ? webpush.publicKey() : "" };
+    }
+    async function pushSubscribe(a) {
+      const uname = await sessionOf(a[0]);
+      if (!webpush.enabled()) throw new app.AppError("Notifikasi perangkat belum diaktifkan di server.");
+      await store.savePushSub(uname, cleanSub(a[1]), String(a[2] || "").slice(0, 200));
+      return { success: true };
+    }
+    async function pushStatus(a) {
+      const uname = await sessionOf(a[0]);
+      const endpoint = String(a[1] || "").trim();
+      return { success: true, enabled: webpush.enabled(), registered: !!endpoint && await store.pushSubExists(endpoint, uname) };
+    }
+    async function pushUnsubscribe(a) {
+      const endpoint = String(a[0] || "").trim();
+      if (endpoint) await store.deletePushSub(endpoint);
+      return { success: true };
+    }
+    async function pushTest(a) {
+      const uname = await sessionOf(a[0]);
+      if (!webpush.enabled()) throw new app.AppError("Notifikasi perangkat belum diaktifkan di server.");
+      const subs = await store.pushSubsFor([uname]);
+      const results = await Promise.all(subs.map((s) => webpush.send(s, { title: "Notifikasi aktif", body: "Uji notifikasi Task Management berhasil masuk.", tag: "uji" }).then((r) => {
+        if (r.gone) store.deletePushSub(s.endpoint).catch(() => {
+        });
+        return r;
+      }).catch((err) => ({ ok: false, status: 0, error: err.message }))));
+      return { success: true, sent: results.filter((r) => r.ok).length, total: subs.length };
+    }
+    async function sendPushes(items) {
+      if (!items.length || !webpush.enabled()) return;
+      try {
+        const all = items.some((it) => it.to === "all");
+        const subs = await store.pushSubsFor(all ? null : [...new Set(items.map((it) => it.to))]);
+        const jobs = [];
+        for (const it of items) {
+          for (const s of subs) {
+            if (s.username === it.actor || it.to !== "all" && s.username !== it.to) continue;
+            jobs.push(webpush.send(s, { title: it.title, body: it.body, task: it.task, tag: it.task || it.id }, { urgency: "high" }).then((r) => {
+              if (r.gone) return store.deletePushSub(s.endpoint);
+              if (!r.ok) console.error("Push gagal: HTTP " + r.status);
+            }).catch((err) => console.error("Push gagal:", err.message)));
+          }
+        }
+        await Promise.all(jobs.slice(0, 200));
+      } catch (err) {
+        console.error("Kirim push gagal:", err.message);
+      }
+    }
+    var EXTRA = {
+      logPageView,
+      getUserActivity,
+      googleConfig,
+      loginGoogle,
+      googleStatus,
+      linkGoogle,
+      unlinkGoogle,
+      pushConfig,
+      pushSubscribe,
+      pushStatus,
+      pushUnsubscribe,
+      pushTest
+    };
     async function call(name, args, headerToken) {
       let a = Array.isArray(args) ? args.slice() : [];
       if (Object.hasOwn(EXTRA, name)) return EXTRA[name](a);
@@ -2114,14 +2361,16 @@ var require_api = __commonJS({
         if (!PUBLIC.has(name)) await store.tx(() => app.requireSession_(a[0]));
         a = await PRE[name](a);
       }
-      let actor = "";
+      let actor = "", pushes = [];
       const result = await store.tx(() => {
         app.takeActor_();
+        app.takePushes_();
         const r = app.API[name].apply(null, a);
         actor = app.takeActor_();
+        pushes = app.takePushes_();
         return r;
       });
-      await track(name, a, result, actor);
+      await Promise.all([track(name, a, result, actor), sendPushes(pushes)]);
       return result;
     }
     module.exports = { call, configure, names: Object.keys(app.API).concat(Object.keys(EXTRA)) };

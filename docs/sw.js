@@ -1,5 +1,5 @@
-/* Service worker Task Management. Versi: 20261223053756 (diganti otomatis oleh scripts/build.js). */
-const CACHE = 'tm-20261223053756';
+/* Service worker Task Management. Versi: 20261223063128 (diganti otomatis oleh scripts/build.js). */
+const CACHE = 'tm-20261223063128';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
 // Pustaka dari CDN yang dibutuhkan halaman: disimpan agar aplikasi tetap terbuka cepat/offline.
 const CDN = /^https:\/\/(cdn\.tailwindcss\.com|cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
@@ -36,4 +36,35 @@ self.addEventListener('fetch', e => {
     })));
   }
   // Selain itu (API Supabase, file Storage) tidak disentuh: data selalu langsung dari server.
+});
+
+// ---------------------------------------------------------------------------
+// Notifikasi Web Push: isi dikirim server (src/webpush.js) sudah terenkripsi.
+// ---------------------------------------------------------------------------
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
+  const title = d.title || 'Task Management';
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(title, {
+      body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag,
+      icon: './icons/icon-192.png', data: { task: d.task || '' }, lang: 'id'
+    }),
+    // Halaman yang sedang terbuka langsung memperbarui lonceng notifikasi.
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => list.forEach(c => c.postMessage({ type: 'push-sync' })))
+  ]));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const task = (e.notification.data && e.notification.data.task) || '';
+  const url = new URL(task ? './?view=disposisi&task=' + encodeURIComponent(task) : './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const open = list.find(c => c.url.startsWith(self.registration.scope));
+    if (open) {
+      open.postMessage({ type: 'open-task', task });
+      return open.focus();
+    }
+    return self.clients.openWindow(url);
+  }));
 });

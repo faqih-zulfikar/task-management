@@ -1915,6 +1915,16 @@
         <p class="text-[11px] opacity-70 mt-2">Langsung diterapkan dan disimpan di perangkat ini.</p>
       </div>
 
+      <div id="prof-push-sec" class="text-xs pt-4 border-t" style="border-color: var(--border-color);">
+        <div class="font-semibold mb-1">Notifikasi di Perangkat Ini</div>
+        <p id="prof-push-status" class="text-[11px] opacity-75 mb-2"></p>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="prof-push-on" onclick="enablePushNotif()" class="hidden px-3 py-2 rounded-xl brand-gradient text-white font-bold">Aktifkan Notifikasi</button>
+          <button type="button" id="prof-push-test" onclick="testPushNotif()" class="hidden px-3 py-2 rounded-xl border font-bold">Kirim Uji</button>
+          <button type="button" id="prof-push-off" onclick="disablePushNotif()" class="hidden px-3 py-2 rounded-xl border font-bold text-rose-600">Matikan</button>
+        </div>
+      </div>
+
       <div id="prof-google-sec" class="hidden text-xs pt-4 border-t" style="border-color: var(--border-color);">
         <div class="font-semibold mb-1">Login dengan Google</div>
         <p id="prof-google-status" class="text-[11px] opacity-75 mb-2"></p>
@@ -2167,7 +2177,7 @@
       fetchCoreUpdates: true, createNaskahDinasAndDisposisi: true, updateDisposisi: true,
       deleteDisposisi: true, updateUserProfile: true, saveUserAdmin: true,
       saveUnit: true, moveUnit: true, deleteUnit: true, saveUnitsBulk: true, saveUsersBulk: true, assignUsers: true, logoutSession: true,
-      logPageView: true, getUserActivity: true, addTaskProgress: true, removeTaskResult: true, updateTaskResultDate: true, googleStatus: true, linkGoogle: true, unlinkGoogle: true
+      logPageView: true, getUserActivity: true, addTaskProgress: true, removeTaskResult: true, updateTaskResultDate: true, googleStatus: true, linkGoogle: true, unlinkGoogle: true, pushSubscribe: true, pushStatus: true, pushTest: true
     };
     var notificationsList = [];
     var galleryList = [];
@@ -2911,6 +2921,153 @@
       });
     }
 
+    // ---------------------------------------------------------------------
+    // Notifikasi Web Push. Hanya di situs yang punya service worker (versi GitHub);
+    // scripts/blogger.js mengganti WEB_PUSH_SITE menjadi false untuk versi Blogspot.
+    // ---------------------------------------------------------------------
+    const WEB_PUSH_SITE = true;
+    const WEB_PUSH_HOME = 'https://faqih-zulfikar.github.io/task-management/';
+    let pendingOpenTaskId = new URLSearchParams(location.search).get('task') || '';
+
+    function pushCapable() {
+      return WEB_PUSH_SITE && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    }
+    function isIosDevice() {
+      return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+    function isStandaloneApp() {
+      return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+    }
+    function urlB64ToUint8Array(b64) {
+      const pad = '='.repeat((4 - b64.length % 4) % 4);
+      const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+      return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
+    }
+    function callGasPromise(name, args) {
+      return new Promise(function (resolve, reject) { callGasMethod(name, args, resolve, reject); });
+    }
+    function currentPushSub() {
+      return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription().then(function (sub) { return { reg: reg, sub: sub }; }); });
+    }
+
+    function setPushUi(text, show) {
+      const st = document.getElementById('prof-push-status');
+      if (!st) return;
+      st.innerHTML = text;
+      ['on', 'test', 'off'].forEach(function (k) {
+        document.getElementById('prof-push-' + k).classList.toggle('hidden', !(show && show.indexOf(k) > -1));
+      });
+    }
+
+    function refreshPushProfile() {
+      if (IS_PREVIEW) { setPushUi('Tidak tersedia di mode pratinjau.'); return; }
+      if (!WEB_PUSH_SITE) {
+        setPushUi('Notifikasi di layar HP/laptop hanya tersedia di versi utama: <a href="' + WEB_PUSH_HOME + '" target="_blank" rel="noopener" class="font-bold underline">' + WEB_PUSH_HOME.replace('https://', '') + '</a>. Pasang aplikasi dari sana, lalu aktifkan notifikasi di Edit Profil.');
+        return;
+      }
+      if (!pushCapable()) {
+        setPushUi(isIosDevice() && !isStandaloneApp()
+          ? 'Di iPhone/iPad, pasang dulu aplikasinya: Safari → Bagikan → <b>Tambahkan ke Layar Utama</b>, lalu buka dari ikon tersebut dan aktifkan di sini (iOS 16.4 ke atas).'
+          : 'Browser ini belum mendukung notifikasi. Gunakan Chrome, Edge, Firefox, atau Safari terbaru.');
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        setPushUi('Izin notifikasi untuk situs ini diblokir. Izinkan lewat pengaturan situs di browser (ikon gembok di samping alamat), lalu buka lagi menu ini.');
+        return;
+      }
+      setPushUi('Memeriksa...');
+      currentPushSub().then(function (x) {
+        if (!x.sub) {
+          setPushUi('Belum aktif. Aktifkan agar tugas baru, progres, dan perubahan status muncul di layar walau aplikasi tertutup.', ['on']);
+          return;
+        }
+        return callGasPromise('pushStatus', [x.sub.endpoint]).then(function (res) {
+          if (res && res.registered) setPushUi('Aktif di perangkat ini untuk akun Anda.', ['test', 'off']);
+          else setPushUi('Belum aktif untuk akun ini di perangkat ini.', ['on']);
+        });
+      }).catch(function (err) { setPushUi((err && err.message) || String(err), ['on']); });
+    }
+
+    function enablePushNotif() {
+      if (!pushCapable()) return refreshPushProfile();
+      showLoading('Mengaktifkan notifikasi...');
+      Notification.requestPermission().then(function (perm) {
+        if (perm !== 'granted') throw new Error('Izin notifikasi tidak diberikan.');
+        return callGasPromise('pushConfig', []);
+      }).then(function (cfg) {
+        if (!cfg || !cfg.public_key) throw new Error('Notifikasi perangkat belum diaktifkan di server.');
+        return currentPushSub().then(function (x) {
+          return x.sub || x.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(cfg.public_key) });
+        });
+      }).then(function (sub) {
+        return callGasPromise('pushSubscribe', [sub.toJSON(), navigator.userAgent.slice(0, 200)]);
+      }).then(function () {
+        hideLoading();
+        showToast('Notifikasi aktif di perangkat ini.');
+        refreshPushProfile();
+      }).catch(function (err) {
+        hideLoading();
+        showStatusPopup(false, 'Notifikasi Belum Aktif', (err && err.message) || String(err));
+        refreshPushProfile();
+      });
+    }
+
+    function disablePushNotif() {
+      currentPushSub().then(function (x) {
+        if (!x.sub) return;
+        const endpoint = x.sub.endpoint;
+        return x.sub.unsubscribe().then(function () { return callGasPromise('pushUnsubscribe', [endpoint]); });
+      }).then(function () {
+        showToast('Notifikasi dimatikan di perangkat ini.');
+        refreshPushProfile();
+      }).catch(function (err) { showStatusPopup(false, 'Gagal', (err && err.message) || String(err)); });
+    }
+
+    function testPushNotif() {
+      callGasPromise('pushTest', []).then(function (res) {
+        showToast(res && res.sent ? 'Notifikasi uji dikirim. Tunggu beberapa detik.' : 'Tidak ada perangkat terdaftar untuk akun ini.');
+      }).catch(function (err) { showStatusPopup(false, 'Gagal', (err && err.message) || String(err)); });
+    }
+
+    /** Setelah login: langganan yang sudah ada di perangkat ini dipindahkan ke akun yang sedang login. */
+    function syncPushAfterLogin() {
+      if (IS_PREVIEW || !pushCapable() || Notification.permission !== 'granted') return;
+      currentPushSub().then(function (x) {
+        if (x.sub) callGasMethod('pushSubscribe', [x.sub.toJSON(), navigator.userAgent.slice(0, 200)], function () {}, function () {});
+      }).catch(function () {});
+    }
+    /** Saat logout: perangkat ini berhenti menerima notifikasi akun tersebut. */
+    function releasePushOnLogout() {
+      if (IS_PREVIEW || !pushCapable()) return;
+      navigator.serviceWorker.getRegistration().then(function (reg) {
+        return reg && reg.pushManager.getSubscription();
+      }).then(function (sub) {
+        if (sub) callGasMethod('pushUnsubscribe', [sub.endpoint], function () {}, function () {});
+      }).catch(function () {});
+    }
+
+    function openPendingTask() {
+      if (!pendingOpenTaskId || !currentUser) return;
+      const d = findTask(pendingOpenTaskId);
+      if (!d) return;
+      const id = d.disp_id || d.id;
+      pendingOpenTaskId = '';
+      try { history.replaceState(null, '', location.pathname + '?view=disposisi'); } catch (e) { /* abaikan */ }
+      setTimeout(function () { openDetailModal(id); }, 60);
+    }
+
+    if (WEB_PUSH_SITE && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', function (ev) {
+        const m = ev.data || {};
+        if (!currentUser) return;
+        if (m.type === 'push-sync') syncFromBackend(false);
+        if (m.type === 'open-task' && m.task) {
+          pendingOpenTaskId = m.task;
+          if (findTask(m.task)) openPendingTask(); else syncFromBackend(false);
+        }
+      });
+    }
+
     function applyBackendPayload(res) {
       if (!res) return;
       if (Array.isArray(res.users) && res.users.length > 0) {
@@ -2947,6 +3104,7 @@
         saveSession(currentUser);
         renderUserChrome();
       }
+      if (pendingOpenTaskId && currentUser) setTimeout(openPendingTask, 0);
     }
 
     function completeLoginSuccess(userObj) {
@@ -2968,10 +3126,13 @@
       refreshInstallButtons();
       showToast('Selamat datang kembali, ' + currentUser.nama_lengkap + '!');
       setTimeout(checkHighPriorityPopup, 800);
+      syncPushAfterLogin();
+      if (pendingOpenTaskId) setTimeout(openPendingTask, 300);
     }
 
     function logout(silent) {
       if (!silent && sessionToken) callGasMethod('logoutSession', []);
+      if (!silent) releasePushOnLogout();
       currentUser = null;
       sessionToken = '';
       orgAccess = null;
@@ -6264,6 +6425,7 @@
           : getInitials(currentUser.nama_lengkap);
       }
       openModal('modal-profile');
+      refreshPushProfile();
       refreshGoogleProfile();
     }
 

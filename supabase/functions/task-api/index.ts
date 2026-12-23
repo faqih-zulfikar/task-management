@@ -35,6 +35,9 @@ api.configure({
   storageKey: Deno.env.get("TASK_STORAGE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "",
   projectRef: (SUPABASE_URL.match(/^https:\/\/([a-z0-9]+)\.supabase\.co/) || [])[1] || "",
   googleClientId: Deno.env.get("GOOGLE_CLIENT_ID") || "",
+  vapidPublicKey: Deno.env.get("VAPID_PUBLIC_KEY") || "",
+  vapidPrivateKey: Deno.env.get("VAPID_PRIVATE_KEY") || "",
+  vapidSubject: Deno.env.get("VAPID_SUBJECT") || "",
   superAdmins: (Deno.env.get("SUPER_ADMINS") || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean),
 });
 

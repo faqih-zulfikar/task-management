@@ -20,5 +20,9 @@ function supabase(args, quiet) {
 
 supabase(['secrets', 'set', 'ALLOWED_ORIGINS=' + env.ALLOWED_ORIGINS, 'SUPER_ADMINS=' + (env.SUPER_ADMINS || ''), 'GOOGLE_CLIENT_ID=' + (env.GOOGLE_CLIENT_ID || ''), '--project-ref', ref], true);
 supabase(['secrets', 'set', 'TASK_STORAGE_KEY=' + env.SUPABASE_SECRET_KEY, '--project-ref', ref], true);
+if (env.VAPID_PRIVATE_KEY) {
+  supabase(['secrets', 'set', 'VAPID_PUBLIC_KEY=' + env.VAPID_PUBLIC_KEY, 'VAPID_PRIVATE_KEY=' + env.VAPID_PRIVATE_KEY,
+    'VAPID_SUBJECT=' + (env.VAPID_SUBJECT || 'https://faqih-zulfikar.github.io/task-management/'), '--project-ref', ref], true);
+}
 supabase(['functions', 'deploy', 'task-api', '--project-ref', ref, '--no-verify-jwt', '--use-api']);
 console.log(`\nEdge Function aktif: https://${ref}.supabase.co/functions/v1/task-api`);

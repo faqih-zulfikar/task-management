@@ -220,7 +220,52 @@ async function removeGoogleLink(username) {
   await pool.query(`DELETE FROM ${SCHEMA}.google_links WHERE username = $1`, [username]);
 }
 
+// ===========================================================================
+// LANGGANAN WEB PUSH (per perangkat), juga di luar tx.
+// ===========================================================================
+let pushEnsured = null;
+function ensurePush() {
+  if (!pushEnsured) {
+    const stmts = [
+      `CREATE TABLE IF NOT EXISTS ${SCHEMA}.push_subs (endpoint text PRIMARY KEY, username text NOT NULL, p256dh text NOT NULL, auth text NOT NULL, user_agent text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now())`,
+      `CREATE INDEX IF NOT EXISTS push_subs_user ON ${SCHEMA}.push_subs (username)`,
+      `REVOKE ALL ON ${SCHEMA}.push_subs FROM anon, authenticated`
+    ];
+    pushEnsured = stmts.reduce((p, sql) => p.then(() => pool.query(sql)), Promise.resolve()).catch(err => { pushEnsured = null; throw err; });
+  }
+  return pushEnsured;
+}
+/** Menyimpan langganan perangkat untuk user (endpoint yang sama berpindah ke user yang terakhir login). Maks 10 per user. */
+async function savePushSub(username, s, userAgent) {
+  await ensurePush();
+  await pool.query(
+    `INSERT INTO ${SCHEMA}.push_subs (endpoint, username, p256dh, auth, user_agent) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (endpoint) DO UPDATE SET username = EXCLUDED.username, p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, user_agent = EXCLUDED.user_agent, created_at = now()`,
+    [s.endpoint, username, s.p256dh, s.auth, userAgent || '']);
+  await pool.query(
+    `DELETE FROM ${SCHEMA}.push_subs WHERE username = $1 AND endpoint NOT IN (SELECT endpoint FROM ${SCHEMA}.push_subs WHERE username = $1 ORDER BY created_at DESC LIMIT 10)`,
+    [username]);
+}
+async function deletePushSub(endpoint) {
+  await ensurePush();
+  await pool.query(`DELETE FROM ${SCHEMA}.push_subs WHERE endpoint = $1`, [endpoint]);
+}
+/** Langganan milik user tertentu; usernames null = semua langganan. */
+async function pushSubsFor(usernames) {
+  await ensurePush();
+  const res = usernames
+    ? await pool.query(`SELECT endpoint, username, p256dh, auth FROM ${SCHEMA}.push_subs WHERE username = ANY($1)`, [usernames])
+    : await pool.query(`SELECT endpoint, username, p256dh, auth FROM ${SCHEMA}.push_subs`);
+  return res.rows;
+}
+async function pushSubExists(endpoint, username) {
+  await ensurePush();
+  const res = await pool.query(`SELECT 1 FROM ${SCHEMA}.push_subs WHERE endpoint = $1 AND username = $2`, [endpoint, username]);
+  return res.rows.length > 0;
+}
+
 module.exports = {
   SCHEMA, TABLES, connect, close, tx, sheet, setSheet, insertActivity, readActivity, lastSeen, firstActivity, pruneActivity, sessionUser,
-  googleUser, googleEmailOf, setGoogleLink, removeGoogleLink
+  googleUser, googleEmailOf, setGoogleLink, removeGoogleLink,
+  savePushSub, deletePushSub, pushSubsFor, pushSubExists
 };

@@ -10,6 +10,7 @@
  */
 const crypto = require('node:crypto');
 const store = require('./store');
+const webpush = require('./webpush');
 const app = require('./app');
 
 const HEADER_TOKEN = new Set(['saveNotification', 'likeGalleryPhoto', 'saveGalleryPhoto', 'saveGalleryCategories', 'getDatabaseUrl']);
@@ -19,6 +20,7 @@ const STORAGE = { url: '', key: '', bucket: 'task-files' };
 const GOOGLE = { clientId: '' };
 function configure(c) {
   GOOGLE.clientId = String(c.googleClientId || '').trim();
+  webpush.configure({ publicKey: c.vapidPublicKey, privateKey: c.vapidPrivateKey, subject: c.vapidSubject });
   if (c.storageUrl) STORAGE.url = c.storageUrl.replace(/\/+$/, '');
   if (c.storageKey) STORAGE.key = c.storageKey;
   app.configure({ superAdmins: c.superAdmins || [], projectRef: c.projectRef || '' });
@@ -244,7 +246,85 @@ async function unlinkGoogle(a) {
   return { success: true };
 }
 
-const EXTRA = { logPageView, getUserActivity, googleConfig, loginGoogle, googleStatus, linkGoogle, unlinkGoogle };
+// ===========================================================================
+// NOTIFIKASI WEB PUSH
+// ===========================================================================
+// Hanya layanan push resmi browser, supaya server tidak bisa disuruh mengirim ke alamat sembarang.
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)$/;
+
+function cleanSub(s) {
+  const endpoint = String((s && s.endpoint) || '').trim();
+  const keys = (s && s.keys) || {};
+  const p256dh = String(keys.p256dh || '').trim(), auth = String(keys.auth || '').trim();
+  let host = '';
+  try { const u = new URL(endpoint); if (u.protocol === 'https:') host = u.hostname; } catch { /* tidak valid */ }
+  if (!host || !PUSH_HOSTS.test(host) || endpoint.length > 1000) throw new app.AppError('Alamat langganan notifikasi tidak dikenal.');
+  if (!/^[A-Za-z0-9_-]{80,100}$/.test(p256dh) || !/^[A-Za-z0-9_-]{16,40}$/.test(auth)) throw new app.AppError('Kunci langganan notifikasi tidak valid.');
+  return { endpoint, p256dh, auth };
+}
+
+/** pushConfig(): kunci publik VAPID ('' bila notifikasi perangkat belum diaktifkan di server). */
+async function pushConfig() { return { success: true, public_key: webpush.enabled() ? webpush.publicKey() : '' }; }
+
+/** pushSubscribe(token, subscription, userAgent): mendaftarkan perangkat ini untuk user yang sedang login. */
+async function pushSubscribe(a) {
+  const uname = await sessionOf(a[0]);
+  if (!webpush.enabled()) throw new app.AppError('Notifikasi perangkat belum diaktifkan di server.');
+  await store.savePushSub(uname, cleanSub(a[1]), String(a[2] || '').slice(0, 200));
+  return { success: true };
+}
+
+/** pushStatus(token, endpoint): apakah perangkat ini terdaftar untuk user yang sedang login. */
+async function pushStatus(a) {
+  const uname = await sessionOf(a[0]);
+  const endpoint = String(a[1] || '').trim();
+  return { success: true, enabled: webpush.enabled(), registered: !!endpoint && await store.pushSubExists(endpoint, uname) };
+}
+
+/** pushUnsubscribe(endpoint): melepas perangkat. Tanpa sesi, karena dipakai juga saat logout; endpoint sendiri rahasia. */
+async function pushUnsubscribe(a) {
+  const endpoint = String(a[0] || '').trim();
+  if (endpoint) await store.deletePushSub(endpoint);
+  return { success: true };
+}
+
+/** pushTest(token): notifikasi uji ke semua perangkat akun yang sedang login. */
+async function pushTest(a) {
+  const uname = await sessionOf(a[0]);
+  if (!webpush.enabled()) throw new app.AppError('Notifikasi perangkat belum diaktifkan di server.');
+  const subs = await store.pushSubsFor([uname]);
+  const results = await Promise.all(subs.map(s => webpush.send(s, { title: 'Notifikasi aktif', body: 'Uji notifikasi Task Management berhasil masuk.', tag: 'uji' })
+    .then(r => { if (r.gone) store.deletePushSub(s.endpoint).catch(() => {}); return r; })
+    .catch(err => ({ ok: false, status: 0, error: err.message }))));
+  return { success: true, sent: results.filter(r => r.ok).length, total: subs.length };
+}
+
+/** Mengirim notifikasi yang dibuat transaksi. Kegagalan hanya dicatat, tidak menggagalkan permintaan. */
+async function sendPushes(items) {
+  if (!items.length || !webpush.enabled()) return;
+  try {
+    const all = items.some(it => it.to === 'all');
+    const subs = await store.pushSubsFor(all ? null : [...new Set(items.map(it => it.to))]);
+    const jobs = [];
+    for (const it of items) {
+      for (const s of subs) {
+        if (s.username === it.actor || (it.to !== 'all' && s.username !== it.to)) continue;
+        jobs.push(webpush.send(s, { title: it.title, body: it.body, task: it.task, tag: it.task || it.id }, { urgency: 'high' })
+          .then(r => { if (r.gone) return store.deletePushSub(s.endpoint); if (!r.ok) console.error('Push gagal: HTTP ' + r.status); })
+          .catch(err => console.error('Push gagal:', err.message)));
+      }
+    }
+    // Batasi agar permintaan tidak tertahan lama bila penerimanya sangat banyak.
+    await Promise.all(jobs.slice(0, 200));
+  } catch (err) {
+    console.error('Kirim push gagal:', err.message);
+  }
+}
+
+const EXTRA = {
+  logPageView, getUserActivity, googleConfig, loginGoogle, googleStatus, linkGoogle, unlinkGoogle,
+  pushConfig, pushSubscribe, pushStatus, pushUnsubscribe, pushTest
+};
 
 async function call(name, args, headerToken) {
   let a = Array.isArray(args) ? args.slice() : [];
@@ -255,14 +335,16 @@ async function call(name, args, headerToken) {
     if (!PUBLIC.has(name)) await store.tx(() => app.requireSession_(a[0]));
     a = await PRE[name](a);
   }
-  let actor = '';
+  let actor = '', pushes = [];
   const result = await store.tx(() => {
     app.takeActor_();
+    app.takePushes_();
     const r = app.API[name].apply(null, a);
     actor = app.takeActor_();
+    pushes = app.takePushes_();
     return r;
   });
-  await track(name, a, result, actor);
+  await Promise.all([track(name, a, result, actor), sendPushes(pushes)]);
   return result;
 }
 

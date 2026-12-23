@@ -34,6 +34,10 @@ CREATE INDEX IF NOT EXISTS activity_log_user_ts ON activity_log (username, ts);
 -- Dibaca langsung oleh src/api.js (di luar store.tx); Edge Function juga membuatnya sendiri bila belum ada.
 CREATE TABLE IF NOT EXISTS google_links (sub text PRIMARY KEY, username text NOT NULL UNIQUE, email text NOT NULL DEFAULT '', linked_at timestamptz NOT NULL DEFAULT now());
 
+-- Langganan notifikasi Web Push per perangkat. Dibaca langsung oleh src/api.js; Edge Function juga membuatnya sendiri.
+CREATE TABLE IF NOT EXISTS push_subs (endpoint text PRIMARY KEY, username text NOT NULL, p256dh text NOT NULL, auth text NOT NULL, user_agent text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs (username);
+
 -- Tidak dibuka lewat REST API Supabase: hanya Edge Function (koneksi database langsung) yang membaca tabel ini.
 REVOKE ALL ON SCHEMA task_mgmt FROM anon, authenticated;
 REVOKE ALL ON ALL TABLES IN SCHEMA task_mgmt FROM anon, authenticated;
