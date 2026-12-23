@@ -185,18 +185,12 @@ function buildApp(bgUrl) {
 
   // Tema.
   page = replaceOnce(page, '  </style>\n</head>', themeCss(bgUrl) + '  </style>\n</head>', 'akhir <style>');
-  const oldDots = page.match(/ {12}<button type="button" onclick="setTheme\('default'\)"[\s\S]*?title="Tema Pelangi"><\/button>/g) || [];
-  if (oldDots.length !== 1) throw new Error(`Tombol tema lama ditemukan ${oldDots.length} kali (harus 1). Sesuaikan scripts/blogger.js.`);
-  page = page.replace(oldDots[0], () => '            ' + themeDots('w-5 h-5'));
-  page = replaceOnce(page, "const valid = ['default', 'pink', 'dark', 'rainbow'];\n      const chosen = valid.indexOf(themeName) > -1 ? themeName : 'default';\n      document.documentElement.setAttribute('data-theme', chosen);",
-    "const valid = ['default', 'gelap', 'bumi', 'ics', 'barbie'];\n" +
-    "      const lama = { dark: 'gelap', pink: 'barbie', rainbow: 'default' };\n" +
-    "      const chosen = valid.indexOf(themeName) > -1 ? themeName : (lama[themeName] || 'default');\n" +
-    "      document.documentElement.setAttribute('data-theme', chosen);\n" +
-    "      document.querySelectorAll('[data-theme-dot]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-theme-dot') === chosen); });",
-    'fungsi setTheme');
-  page = replaceOnce(page, "const saved = localStorage.getItem(THEME_KEY);\n        if (saved) setTheme(saved);",
-    "setTheme(localStorage.getItem(THEME_KEY) || 'default');", 'fungsi initTheme');
+  // Daftar tema (dipakai pilihan tema di Edit Profil dan setTheme): ganti dengan tema Portal Menu.
+  const ts = page.indexOf('    // TEMA-MULAI'), te = page.indexOf('    // TEMA-SELESAI');
+  if (ts < 0 || te < ts || page.indexOf('    // TEMA-MULAI', ts + 1) >= 0) throw new Error('Penanda TEMA-MULAI/TEMA-SELESAI di web/index.html tidak ditemukan tepat sekali.');
+  page = page.slice(0, ts) + '    // TEMA-MULAI (versi Blogspot: tema Portal Menu)\n' +
+    '    const THEME_OPTIONS = ' + JSON.stringify(THEMES) + ';\n' +
+    "    const THEME_ALIASES = { dark: 'gelap', pink: 'barbie', rainbow: 'default' };\n" + page.slice(te);
 
   // Login: latar foto, kartu kaca, dan pilihan tema.
   page = replaceOnce(page,

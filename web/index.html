@@ -153,6 +153,12 @@
       color: #64748b !important;
     }
 
+    /* Pilihan tema di Edit Profil */
+    .theme-opt { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border-radius: 12px; border: 1px solid var(--border-color); font-size: 11px; font-weight: 600; transition: border-color .15s, box-shadow .15s; }
+    .theme-opt:hover { background: var(--bg-subtle); }
+    .theme-opt i { width: 28px; height: 28px; border-radius: 9999px; border: 1px solid rgba(0,0,0,.12); }
+    .theme-opt.on { border-color: var(--brand-primary); box-shadow: 0 0 0 2px var(--brand-soft); }
+
     /* Custom Scrollbar */
     ::-webkit-scrollbar {
       width: 6px;
@@ -624,14 +630,6 @@
             </svg>
             <span class="hidden sm:inline">Sync</span>
           </button>
-
-          <!-- Theme Switcher (Default, Pink, Dark, Rainbow/Pelangi) -->
-          <div class="flex items-center gap-1 p-1 rounded-xl app-subtle border" title="Ganti Tema Warna">
-            <button type="button" onclick="setTheme('default')" class="w-5 h-5 rounded-full bg-[#005FAC] border border-white shadow-sm hover:scale-110 transition" title="Tema Default"></button>
-            <button type="button" onclick="setTheme('pink')" class="w-5 h-5 rounded-full bg-[#db2777] border border-white shadow-sm hover:scale-110 transition" title="Tema Pink"></button>
-            <button type="button" onclick="setTheme('dark')" class="w-5 h-5 rounded-full bg-[#0f172a] border border-slate-500 shadow-sm hover:scale-110 transition" title="Tema Dark"></button>
-            <button type="button" onclick="setTheme('rainbow')" class="w-5 h-5 rounded-full bg-gradient-to-tr from-indigo-600 via-pink-500 to-cyan-400 border border-white shadow-sm hover:scale-110 transition" title="Tema Pelangi"></button>
-          </div>
 
           <!-- Notification Bell -->
           <div class="relative">
@@ -1900,7 +1898,13 @@
         <button type="button" onclick="closeModal('modal-profile')" class="p-1.5 rounded-xl app-subtle text-xs font-bold">✕</button>
       </div>
 
-      <form onsubmit="return handleSaveUserProfile(event);" class="space-y-3.5 text-xs">
+      <div class="text-xs">
+        <div class="font-semibold mb-2">Tema Tampilan</div>
+        <div id="prof-theme-pick" class="grid gap-2" style="grid-template-columns:repeat(auto-fit,minmax(68px,1fr))" role="radiogroup" aria-label="Tema tampilan"></div>
+        <p class="text-[11px] opacity-70 mt-2">Langsung diterapkan dan disimpan di perangkat ini.</p>
+      </div>
+
+      <form onsubmit="return handleSaveUserProfile(event);" class="space-y-3.5 text-xs pt-4 border-t" style="border-color: var(--border-color);">
         <div class="flex items-center gap-4">
           <div id="prof-preview-avatar" class="w-16 h-16 rounded-2xl brand-gradient text-white font-extrabold text-lg flex items-center justify-center overflow-hidden shrink-0">
             TM
@@ -2393,18 +2397,42 @@
       showStatusPopup(false, 'Sesi Berakhir', 'Sesi Anda telah berakhir. Silakan login kembali.');
     }
 
+    // TEMA-MULAI (versi Blogspot mengganti daftar ini lewat scripts/blogger.js)
+    const THEME_OPTIONS = [
+      ['default', 'Default', '#005FAC'],
+      ['pink', 'Pink', '#db2777'],
+      ['dark', 'Dark', '#0f172a'],
+      ['rainbow', 'Pelangi', 'linear-gradient(135deg,#4f46e5,#ec4899,#22d3ee)']
+    ];
+    const THEME_ALIASES = {};
+    // TEMA-SELESAI
+
+    /** Pilihan tema di modal Edit Profil (untuk desktop dan HP). */
+    function renderThemePicker() {
+      const box = document.getElementById('prof-theme-pick');
+      if (!box) return;
+      const cur = document.documentElement.getAttribute('data-theme');
+      box.innerHTML = THEME_OPTIONS.map(function (t) {
+        return '<button type="button" role="radio" aria-checked="' + (t[0] === cur) + '" data-theme-opt="' + t[0] + '" onclick="setTheme(\'' + t[0] + '\')" class="theme-opt' + (t[0] === cur ? ' on' : '') + '">' +
+          '<i style="background:' + t[2] + '"></i><span>' + t[1] + '</span></button>';
+      }).join('');
+    }
+
     function setTheme(themeName) {
-      const valid = ['default', 'pink', 'dark', 'rainbow'];
-      const chosen = valid.indexOf(themeName) > -1 ? themeName : 'default';
+      const ids = THEME_OPTIONS.map(function (t) { return t[0]; });
+      const chosen = ids.indexOf(themeName) > -1 ? themeName : (THEME_ALIASES[themeName] || 'default');
       document.documentElement.setAttribute('data-theme', chosen);
+      document.querySelectorAll('[data-theme-opt],[data-theme-dot]').forEach(function (b) {
+        const on = (b.getAttribute('data-theme-opt') || b.getAttribute('data-theme-dot')) === chosen;
+        b.classList.toggle('on', on);
+        if (b.hasAttribute('data-theme-opt')) b.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
       try { localStorage.setItem(THEME_KEY, chosen); } catch (e) {}
     }
 
     function initTheme() {
-      try {
-        const saved = localStorage.getItem(THEME_KEY);
-        if (saved) setTheme(saved);
-      } catch (e) {}
+      renderThemePicker();
+      try { setTheme(localStorage.getItem(THEME_KEY) || 'default'); } catch (e) { setTheme('default'); }
     }
 
     function loadSavedGalleryCategories() {
@@ -8384,9 +8412,7 @@
     /** Halaman awal dari pintasan ikon aplikasi (?view=mytask). */
     function requestedStartView() {
       const v = new URLSearchParams(location.search).get('view');
-      if (['mytask', 'disposisi', 'dashboard', 'gallery', 'kaleidoskop'].indexOf(v) > -1) return v;
-      // Di HP (tampilan dengan navigasi bawah) halaman awal My Task; di desktop Galeri.
-      return window.matchMedia && window.matchMedia('(max-width: 1023px)').matches ? 'mytask' : 'gallery';
+      return ['mytask', 'disposisi', 'dashboard', 'gallery', 'kaleidoskop'].indexOf(v) > -1 ? v : 'mytask';
     }
 
     // =========================================================================

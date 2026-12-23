@@ -77,7 +77,7 @@ Alamat: https://task-kita.blogspot.com/. Database, akun, dan Edge Function `task
 
 Sumber halamannya tetap `web/index.html`. Saat build, `scripts/blogger.js` mengubahnya khusus untuk Blogspot:
 
-- Tema warna Portal Menu: **Default** (biru tua dan emas), **Gelap**, **Bumi**, **ICS** (sidebar biru melayang dan garis emas) dan **Barbie** (pink). Fontnya Plus Jakarta Sans. Pilihan tema ada di bilah atas dan di bawah form login. Pilihan lama `pink`, `dark`, dan `rainbow` otomatis dipindah ke Barbie, Gelap, dan Default.
+- Tema warna Portal Menu: **Default** (biru tua dan emas), **Gelap**, **Bumi**, **ICS** (sidebar biru melayang dan garis emas) dan **Barbie** (pink). Fontnya Plus Jakarta Sans. Pilihan tema ada di **Edit Profil** (klik kartu profil di sidebar, atau **Lainnya → Edit Profil Saya** di HP) dan di bawah form login. Pilihan lama `pink`, `dark`, dan `rainbow` otomatis dipindah ke Barbie, Gelap, dan Default.
 - Latar halaman login memakai `blogger/login-bg.jpg`. Untuk mengganti foto, timpa file itu lalu jalankan `npm run siapkan`. Nama file di bucket memuat sidik isinya, jadi browser langsung memakai foto baru.
 - PWA tidak tersedia, karena Blogger tidak bisa menyajikan `sw.js` dan manifest dari alamat blog. Tombol **Pasang Aplikasi** disembunyikan. Untuk memasang sebagai aplikasi, pakai versi GitHub Pages.
 
