@@ -498,6 +498,10 @@ function createSession_(username) {
   appendRow_('Sessions', { token_hash: sha256(token), username: String(username).toLowerCase(), expires_at: new Date(now + SESSION_TTL_MS).toISOString(), created_at: new Date(now).toISOString() });
   return token;
 }
+// Username sesi yang terakhir diperiksa dalam transaksi berjalan; dibaca src/api.js untuk log keaktifan.
+let ACTOR = '';
+function takeActor_() { const a = ACTOR; ACTOR = ''; return a; }
+
 function requireSession_(token) {
   const t = String(token || '').trim();
   if (!t) throw new AppError(SESSION_EXPIRED_MSG);
@@ -510,6 +514,7 @@ function requireSession_(token) {
   if (!(exp > now)) { rows.splice(i, 1); throw new AppError(SESSION_EXPIRED_MSG, true); }
   // Perpanjang paling sering tiap 10 menit, supaya sinkron 45 detik tidak menulis terus.
   if (exp - now < SESSION_TTL_MS - 10 * 60e3) s.expires_at = new Date(now + SESSION_TTL_MS).toISOString();
+  ACTOR = s.username;
   return s.username;
 }
 function logoutSession(token) {
@@ -611,6 +616,27 @@ function loginUser(username, password) {
   const payload = buildScopedPayload_(getSessionContext_(token));
   payload.token = token;
   return payload;
+}
+
+/**
+ * Hak melihat Keaktifan User dan daftar user yang boleh dilihat (sama dengan cakupan Manajemen Tim).
+ * Dipakai src/api.js sebelum membaca log; log sendiri tidak dimuat di sini.
+ */
+function activityScope_(token) {
+  const ctx = getSessionContext_(token);
+  const { acc, me, core } = ctx;
+  if (!acc.is_super && !acc.can_manage_structure && !me.is_admin) {
+    throw new AppError('Keaktifan User hanya tersedia untuk Kapus/Eselon I, SPV/Kabid, dan Admin Bidang.');
+  }
+  const org = ctx.org;
+  const users = core.users.filter(u => canSeeUser_(acc, u)).map(u => {
+    const h = headedUnit_(org, u.username);
+    return {
+      username: u.username, nama_lengkap: u.nama_lengkap, role: u.role, tim: u.tim, status: u.status || 'Aktif',
+      jabatan: isSuperAdmin_(u.username) ? 'Super Admin' : (h ? HEAD_TITLES[h.eselon] : (u.is_admin ? 'Admin Bidang' : 'Anggota'))
+    };
+  });
+  return { all: !!acc.is_super, users };
 }
 
 function fetchCoreUpdates(token) { return buildScopedPayload_(getSessionContext_(token)); }
@@ -1328,7 +1354,7 @@ function saveGalleryCategories(token, list) {
 }
 
 module.exports = {
-  AppError, configure, seedDefaults, resetPassword, requireSession_,
+  AppError, configure, seedDefaults, resetPassword, requireSession_, takeActor_, activityScope_,
   API: {
     loginUser, logoutSession, fetchCoreUpdates, getDatabaseUrl,
     createNaskahDinasAndDisposisi, updateDisposisi, deleteDisposisi, addTaskProgress, removeTaskResult, saveNotification,

@@ -19,6 +19,7 @@ Halaman memanggil `https://<project-ref>.supabase.co/functions/v1/task-api/<fung
 - **Progres & hasil**: PIC melaporkan catatan progres dan melampirkan file atau gambar hasil (PDF, gambar, Word, Excel, PowerPoint, maks 8 MB).
 - **Prioritas High**: PIC menerima popup saat membuka aplikasi.
 - **Analisis beban kerja**: per pegawai, per tim (Eselon IV), per area (Eselon III), dan per Eselon II.
+- **Administrasi**: menu berisi **User Management** (struktur organisasi, pegawai, hak akses) dan **Keaktifan User**. Keaktifan User hanya untuk Super Admin, Kapus/Eselon I, SPV/Kabid, dan Admin Bidang, dan hanya menampilkan user dalam cakupan mereka. Isinya: user aktif, total login, perubahan data, login gagal, grafik login dan perubahan data per hari, heatmap jam aktif, status keaktifan (aktif ≤7 hari, kurang aktif 8–30 hari, tidak aktif >30 hari, belum pernah), halaman paling sering dibuka, perubahan per modul, tabel per user, dan ekspor CSV. Datanya dari tabel `activity_log`, yang diisi server saat login (berhasil atau gagal), saat halaman dibuka, dan saat data disimpan. Tabel ini tidak dimuat bersama tabel lain, jadi tidak memperlambat aplikasi; log lebih dari 400 hari dipangkas otomatis. Aktivitas sebelum fitur ini dipasang tidak tercatat.
 - **Kaleidoskop**: laporan per tahun, semester, triwulan, atau bulan, berisi angka kunci, linimasa kegiatan, produk dan prototipe, galeri momen, serta apresiasi. Bisa dicetak atau disimpan sebagai PDF dari browser.
 
 ## Aplikasi (PWA)

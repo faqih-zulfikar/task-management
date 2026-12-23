@@ -121,4 +121,64 @@ function sheet(name) {
 }
 function setSheet(name, rows) { sheet(name); cur[name] = rows; }
 
-module.exports = { SCHEMA, TABLES, connect, close, tx, sheet, setSheet };
+// ===========================================================================
+// LOG KEAKTIFAN: di luar tx, karena tabelnya bisa besar dan tidak perlu dikunci.
+// ===========================================================================
+/**
+ * Tabel log dibuat sendiri saat pertama dipakai (sama dengan src/schema.sql), sehingga fitur ini
+ * berjalan walau "npm run setup" belum dijalankan ulang. Dijalankan sekali per instance.
+ */
+let ensured = null;
+function ensureActivity() {
+  if (!ensured) {
+    const stmts = [
+      `CREATE TABLE IF NOT EXISTS ${SCHEMA}.activity_log (id bigserial PRIMARY KEY, ts timestamptz NOT NULL DEFAULT now(), username text NOT NULL DEFAULT '', jenis text NOT NULL DEFAULT '', detail text NOT NULL DEFAULT '')`,
+      `CREATE INDEX IF NOT EXISTS activity_log_ts ON ${SCHEMA}.activity_log (ts)`,
+      `CREATE INDEX IF NOT EXISTS activity_log_user_ts ON ${SCHEMA}.activity_log (username, ts)`,
+      `REVOKE ALL ON ${SCHEMA}.activity_log FROM anon, authenticated`
+    ];
+    ensured = stmts.reduce((p, sql) => p.then(() => pool.query(sql)), Promise.resolve()).catch(err => { ensured = null; throw err; });
+  }
+  return ensured;
+}
+
+/** rows: [{ username, jenis, detail }]. Kegagalan mencatat tidak boleh menggagalkan permintaan. */
+async function insertActivity(rows) {
+  if (!pool || !rows.length) return;
+  const vals = [], params = [];
+  rows.forEach((r, i) => {
+    vals.push(`($${i * 3 + 1}, $${i * 3 + 2}, $${i * 3 + 3})`);
+    params.push(str(r.username).slice(0, 80), str(r.jenis).slice(0, 20), str(r.detail).slice(0, 200));
+  });
+  try { await ensureActivity(); await pool.query(`INSERT INTO ${SCHEMA}.activity_log (username, jenis, detail) VALUES ${vals.join(', ')}`, params); }
+  catch (err) { console.error('Log aktivitas gagal:', err.message); }
+}
+/** Kejadian sejak sinceIso (urut waktu), paling banyak limit baris. */
+async function readActivity(sinceIso, limit) {
+  await ensureActivity();
+  const res = await pool.query(
+    `SELECT ts, username, jenis, detail FROM ${SCHEMA}.activity_log WHERE ts >= $1 ORDER BY ts DESC LIMIT $2`, [sinceIso, limit]);
+  return res.rows.reverse();
+}
+/** Terakhir terlihat per user sepanjang waktu (login gagal tidak dihitung). */
+async function lastSeen() {
+  await ensureActivity();
+  const res = await pool.query(`SELECT username, max(ts) AS ts FROM ${SCHEMA}.activity_log WHERE jenis <> 'login_gagal' GROUP BY username`);
+  return Object.fromEntries(res.rows.map(r => [r.username, new Date(r.ts).toISOString()]));
+}
+async function firstActivity() {
+  await ensureActivity();
+  const res = await pool.query(`SELECT min(ts) AS ts FROM ${SCHEMA}.activity_log`);
+  return res.rows[0] && res.rows[0].ts ? new Date(res.rows[0].ts).toISOString() : '';
+}
+async function pruneActivity(days) {
+  await pool.query(`DELETE FROM ${SCHEMA}.activity_log WHERE ts < now() - make_interval(days => $1)`, [days]);
+}
+/** Username pemilik sesi yang masih berlaku, tanpa memuat semua tabel. '' bila tidak valid. */
+async function sessionUser(tokenHash) {
+  const res = await pool.query(`SELECT username, expires_at FROM ${SCHEMA}.sessions WHERE token_hash = $1`, [tokenHash]);
+  const s = res.rows[0];
+  return s && Date.parse(s.expires_at) > Date.now() ? s.username : '';
+}
+
+module.exports = { SCHEMA, TABLES, connect, close, tx, sheet, setSheet, insertActivity, readActivity, lastSeen, firstActivity, pruneActivity, sessionUser };

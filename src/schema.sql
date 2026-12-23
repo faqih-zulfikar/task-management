@@ -24,6 +24,12 @@ ALTER TABLE disposisi ADD COLUMN IF NOT EXISTS hasil_json text NOT NULL DEFAULT 
 ALTER TABLE disposisi ADD COLUMN IF NOT EXISTS progres_json text NOT NULL DEFAULT '';
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kategori text NOT NULL DEFAULT '';
 
+-- Log keaktifan user (versi 3): login berhasil/gagal, pembukaan halaman, perubahan data.
+-- Sengaja tidak dimuat oleh store.tx (bisa besar); ditulis dan dibaca langsung oleh src/api.js.
+CREATE TABLE IF NOT EXISTS activity_log (id bigserial PRIMARY KEY, ts timestamptz NOT NULL DEFAULT now(), username text NOT NULL DEFAULT '', jenis text NOT NULL DEFAULT '', detail text NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS activity_log_ts ON activity_log (ts);
+CREATE INDEX IF NOT EXISTS activity_log_user_ts ON activity_log (username, ts);
+
 -- Tidak dibuka lewat REST API Supabase: hanya Edge Function (koneksi database langsung) yang membaca tabel ini.
 REVOKE ALL ON SCHEMA task_mgmt FROM anon, authenticated;
 REVOKE ALL ON ALL TABLES IN SCHEMA task_mgmt FROM anon, authenticated;

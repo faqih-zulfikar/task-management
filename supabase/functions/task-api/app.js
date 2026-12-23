@@ -200,7 +200,63 @@ var require_store = __commonJS({
       sheet(name);
       cur[name] = rows;
     }
-    module.exports = { SCHEMA, TABLES, connect, close, tx, sheet, setSheet };
+    var ensured = null;
+    function ensureActivity() {
+      if (!ensured) {
+        const stmts = [
+          `CREATE TABLE IF NOT EXISTS ${SCHEMA}.activity_log (id bigserial PRIMARY KEY, ts timestamptz NOT NULL DEFAULT now(), username text NOT NULL DEFAULT '', jenis text NOT NULL DEFAULT '', detail text NOT NULL DEFAULT '')`,
+          `CREATE INDEX IF NOT EXISTS activity_log_ts ON ${SCHEMA}.activity_log (ts)`,
+          `CREATE INDEX IF NOT EXISTS activity_log_user_ts ON ${SCHEMA}.activity_log (username, ts)`,
+          `REVOKE ALL ON ${SCHEMA}.activity_log FROM anon, authenticated`
+        ];
+        ensured = stmts.reduce((p, sql) => p.then(() => pool.query(sql)), Promise.resolve()).catch((err) => {
+          ensured = null;
+          throw err;
+        });
+      }
+      return ensured;
+    }
+    async function insertActivity(rows) {
+      if (!pool || !rows.length) return;
+      const vals = [], params = [];
+      rows.forEach((r, i) => {
+        vals.push(`($${i * 3 + 1}, $${i * 3 + 2}, $${i * 3 + 3})`);
+        params.push(str(r.username).slice(0, 80), str(r.jenis).slice(0, 20), str(r.detail).slice(0, 200));
+      });
+      try {
+        await ensureActivity();
+        await pool.query(`INSERT INTO ${SCHEMA}.activity_log (username, jenis, detail) VALUES ${vals.join(", ")}`, params);
+      } catch (err) {
+        console.error("Log aktivitas gagal:", err.message);
+      }
+    }
+    async function readActivity(sinceIso, limit) {
+      await ensureActivity();
+      const res = await pool.query(
+        `SELECT ts, username, jenis, detail FROM ${SCHEMA}.activity_log WHERE ts >= $1 ORDER BY ts DESC LIMIT $2`,
+        [sinceIso, limit]
+      );
+      return res.rows.reverse();
+    }
+    async function lastSeen() {
+      await ensureActivity();
+      const res = await pool.query(`SELECT username, max(ts) AS ts FROM ${SCHEMA}.activity_log WHERE jenis <> 'login_gagal' GROUP BY username`);
+      return Object.fromEntries(res.rows.map((r) => [r.username, new Date(r.ts).toISOString()]));
+    }
+    async function firstActivity() {
+      await ensureActivity();
+      const res = await pool.query(`SELECT min(ts) AS ts FROM ${SCHEMA}.activity_log`);
+      return res.rows[0] && res.rows[0].ts ? new Date(res.rows[0].ts).toISOString() : "";
+    }
+    async function pruneActivity(days) {
+      await pool.query(`DELETE FROM ${SCHEMA}.activity_log WHERE ts < now() - make_interval(days => $1)`, [days]);
+    }
+    async function sessionUser(tokenHash) {
+      const res = await pool.query(`SELECT username, expires_at FROM ${SCHEMA}.sessions WHERE token_hash = $1`, [tokenHash]);
+      const s = res.rows[0];
+      return s && Date.parse(s.expires_at) > Date.now() ? s.username : "";
+    }
+    module.exports = { SCHEMA, TABLES, connect, close, tx, sheet, setSheet, insertActivity, readActivity, lastSeen, firstActivity, pruneActivity, sessionUser };
   }
 });
 
@@ -793,6 +849,12 @@ var require_app = __commonJS({
       appendRow_("Sessions", { token_hash: sha256(token), username: String(username).toLowerCase(), expires_at: new Date(now + SESSION_TTL_MS).toISOString(), created_at: new Date(now).toISOString() });
       return token;
     }
+    var ACTOR = "";
+    function takeActor_() {
+      const a = ACTOR;
+      ACTOR = "";
+      return a;
+    }
     function requireSession_(token) {
       const t = String(token || "").trim();
       if (!t) throw new AppError(SESSION_EXPIRED_MSG);
@@ -807,6 +869,7 @@ var require_app = __commonJS({
         throw new AppError(SESSION_EXPIRED_MSG, true);
       }
       if (exp - now < SESSION_TTL_MS - 10 * 6e4) s.expires_at = new Date(now + SESSION_TTL_MS).toISOString();
+      ACTOR = s.username;
       return s.username;
     }
     function logoutSession(token) {
@@ -911,6 +974,26 @@ var require_app = __commonJS({
       const payload = buildScopedPayload_(getSessionContext_(token));
       payload.token = token;
       return payload;
+    }
+    function activityScope_(token) {
+      const ctx = getSessionContext_(token);
+      const { acc, me, core } = ctx;
+      if (!acc.is_super && !acc.can_manage_structure && !me.is_admin) {
+        throw new AppError("Keaktifan User hanya tersedia untuk Kapus/Eselon I, SPV/Kabid, dan Admin Bidang.");
+      }
+      const org = ctx.org;
+      const users = core.users.filter((u) => canSeeUser_(acc, u)).map((u) => {
+        const h = headedUnit_(org, u.username);
+        return {
+          username: u.username,
+          nama_lengkap: u.nama_lengkap,
+          role: u.role,
+          tim: u.tim,
+          status: u.status || "Aktif",
+          jabatan: isSuperAdmin_(u.username) ? "Super Admin" : h ? HEAD_TITLES[h.eselon] : u.is_admin ? "Admin Bidang" : "Anggota"
+        };
+      });
+      return { all: !!acc.is_super, users };
     }
     function fetchCoreUpdates(token) {
       return buildScopedPayload_(getSessionContext_(token));
@@ -1672,6 +1755,8 @@ var require_app = __commonJS({
       seedDefaults,
       resetPassword,
       requireSession_,
+      takeActor_,
+      activityScope_,
       API: {
         loginUser,
         logoutSession,
@@ -1703,6 +1788,7 @@ var require_app = __commonJS({
 var require_api = __commonJS({
   "src/api.js"(exports, module) {
     "use strict";
+    var crypto = __require("node:crypto");
     var store = require_store();
     var app = require_app();
     var HEADER_TOKEN = /* @__PURE__ */ new Set(["saveNotification", "likeGalleryPhoto", "saveGalleryPhoto", "saveGalleryCategories", "getDatabaseUrl"]);
@@ -1790,17 +1876,83 @@ var require_api = __commonJS({
         return [args[0], g];
       }
     };
+    var MODUL = {
+      createNaskahDinasAndDisposisi: "Naskah Dinas & Disposisi",
+      updateDisposisi: "Disposisi & Tugas",
+      deleteDisposisi: "Disposisi & Tugas",
+      addTaskProgress: "Progres & Hasil Tugas",
+      removeTaskResult: "Progres & Hasil Tugas",
+      updateUserProfile: "Profil Pengguna",
+      saveUserAdmin: "User Management",
+      saveUsersBulk: "User Management",
+      assignUsers: "User Management",
+      saveUnit: "Struktur Organisasi",
+      moveUnit: "Struktur Organisasi",
+      deleteUnit: "Struktur Organisasi",
+      saveUnitsBulk: "Struktur Organisasi",
+      saveGalleryPhoto: "Galeri",
+      likeGalleryPhoto: "Galeri",
+      saveGalleryCategories: "Galeri"
+    };
+    var MAX_EVENTS = 2e4;
+    var KEEP_DAYS = 400;
+    async function track(name, a, result, actor) {
+      if (name === "loginUser") {
+        if (result && result.token) return store.insertActivity([{ username: actor, jenis: "login", detail: "" }]);
+        const uname = String(a[0] || "").trim().toLowerCase().slice(0, 60);
+        if (uname) return store.insertActivity([{ username: uname, jenis: "login_gagal", detail: result && result.message || "" }]);
+        return;
+      }
+      if (MODUL[name] && actor && !(result && result.success === false)) {
+        return store.insertActivity([{ username: actor, jenis: "ubah", detail: MODUL[name] }]);
+      }
+    }
+    async function logPageView(a) {
+      const view = String(a[1] || "").trim();
+      if (!/^[a-z0-9_-]{1,30}$/.test(view)) return { success: false };
+      const token = String(a[0] || "").trim();
+      const uname = token ? await store.sessionUser(crypto.createHash("sha256").update(token).digest("hex")) : "";
+      if (!uname) return { success: false };
+      await store.insertActivity([{ username: uname, jenis: "halaman", detail: view }]);
+      return { success: true };
+    }
+    async function getUserActivity(a) {
+      const days = Math.min(365, Math.max(1, Math.round(Number(a[1]) || 30)));
+      const scope = await store.tx(() => app.activityScope_(a[0]));
+      const since = new Date(Date.now() - days * 864e5).toISOString();
+      const [rows, seen, first] = await Promise.all([store.readActivity(since, MAX_EVENTS + 1), store.lastSeen(), store.firstActivity()]);
+      const visible = new Set(scope.users.map((u) => u.username));
+      const keep = (r) => scope.all || visible.has(r.username);
+      const truncated = rows.length > MAX_EVENTS;
+      const events = (truncated ? rows.slice(rows.length - MAX_EVENTS) : rows).filter(keep).map((r) => [new Date(r.ts).toISOString(), r.username, r.jenis, r.detail]);
+      const lastSeen = {};
+      Object.keys(seen).forEach((u) => {
+        if (scope.all || visible.has(u)) lastSeen[u] = seen[u];
+      });
+      if (Math.random() < 0.05) store.pruneActivity(KEEP_DAYS).catch((err) => console.error("Pangkas log gagal:", err.message));
+      return { success: true, days, since, generated_at: (/* @__PURE__ */ new Date()).toISOString(), tracking_since: first, truncated, users: scope.users, events, last_seen: lastSeen };
+    }
+    var EXTRA = { logPageView, getUserActivity };
     async function call(name, args, headerToken) {
-      if (!Object.hasOwn(app.API, name)) throw new app.AppError("Fungsi tidak dikenal.");
       let a = Array.isArray(args) ? args.slice() : [];
+      if (Object.hasOwn(EXTRA, name)) return EXTRA[name](a);
+      if (!Object.hasOwn(app.API, name)) throw new app.AppError("Fungsi tidak dikenal.");
       if (HEADER_TOKEN.has(name)) a = [headerToken].concat(a);
       if (PRE[name]) {
         if (!PUBLIC.has(name)) await store.tx(() => app.requireSession_(a[0]));
         a = await PRE[name](a);
       }
-      return store.tx(() => app.API[name].apply(null, a));
+      let actor = "";
+      const result = await store.tx(() => {
+        app.takeActor_();
+        const r = app.API[name].apply(null, a);
+        actor = app.takeActor_();
+        return r;
+      });
+      await track(name, a, result, actor);
+      return result;
     }
-    module.exports = { call, configure, names: Object.keys(app.API) };
+    module.exports = { call, configure, names: Object.keys(app.API).concat(Object.keys(EXTRA)) };
   }
 });
 

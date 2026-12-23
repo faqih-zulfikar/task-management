@@ -8,6 +8,7 @@
  *   - Fungsi bertanda token di argumen pertama (seperti versi Apps Script) memakai args apa adanya.
  *   - Fungsi lama tanpa token (galeri, notifikasi, URL database) memakai token dari header X-Session.
  */
+const crypto = require('node:crypto');
 const store = require('./store');
 const app = require('./app');
 
@@ -96,15 +97,80 @@ const PRE = {
   }
 };
 
+// ===========================================================================
+// KEAKTIFAN USER
+// ===========================================================================
+/** Fungsi yang mengubah data → nama modul di dashboard Keaktifan User. */
+const MODUL = {
+  createNaskahDinasAndDisposisi: 'Naskah Dinas & Disposisi', updateDisposisi: 'Disposisi & Tugas', deleteDisposisi: 'Disposisi & Tugas',
+  addTaskProgress: 'Progres & Hasil Tugas', removeTaskResult: 'Progres & Hasil Tugas',
+  updateUserProfile: 'Profil Pengguna', saveUserAdmin: 'User Management', saveUsersBulk: 'User Management', assignUsers: 'User Management',
+  saveUnit: 'Struktur Organisasi', moveUnit: 'Struktur Organisasi', deleteUnit: 'Struktur Organisasi', saveUnitsBulk: 'Struktur Organisasi',
+  saveGalleryPhoto: 'Galeri', likeGalleryPhoto: 'Galeri', saveGalleryCategories: 'Galeri'
+};
+const MAX_EVENTS = 20000;
+const KEEP_DAYS = 400;
+
+async function track(name, a, result, actor) {
+  if (name === 'loginUser') {
+    if (result && result.token) return store.insertActivity([{ username: actor, jenis: 'login', detail: '' }]);
+    const uname = String(a[0] || '').trim().toLowerCase().slice(0, 60);
+    if (uname) return store.insertActivity([{ username: uname, jenis: 'login_gagal', detail: (result && result.message) || '' }]);
+    return;
+  }
+  if (MODUL[name] && actor && !(result && result.success === false)) {
+    return store.insertActivity([{ username: actor, jenis: 'ubah', detail: MODUL[name] }]);
+  }
+}
+
+/** logPageView(token, namaHalaman): dicatat tanpa memuat semua tabel. Sesi tidak valid diabaikan diam-diam. */
+async function logPageView(a) {
+  const view = String(a[1] || '').trim();
+  if (!/^[a-z0-9_-]{1,30}$/.test(view)) return { success: false };
+  const token = String(a[0] || '').trim();
+  const uname = token ? await store.sessionUser(crypto.createHash('sha256').update(token).digest('hex')) : '';
+  if (!uname) return { success: false };
+  await store.insertActivity([{ username: uname, jenis: 'halaman', detail: view }]);
+  return { success: true };
+}
+
+/** getUserActivity(token, hari): user yang boleh dilihat, kejadian dalam periode, dan terakhir terlihat. */
+async function getUserActivity(a) {
+  const days = Math.min(365, Math.max(1, Math.round(Number(a[1]) || 30)));
+  const scope = await store.tx(() => app.activityScope_(a[0]));
+  const since = new Date(Date.now() - days * 864e5).toISOString();
+  const [rows, seen, first] = await Promise.all([store.readActivity(since, MAX_EVENTS + 1), store.lastSeen(), store.firstActivity()]);
+  const visible = new Set(scope.users.map(u => u.username));
+  const keep = r => scope.all || visible.has(r.username);
+  const truncated = rows.length > MAX_EVENTS;
+  const events = (truncated ? rows.slice(rows.length - MAX_EVENTS) : rows).filter(keep)
+    .map(r => [new Date(r.ts).toISOString(), r.username, r.jenis, r.detail]);
+  const lastSeen = {};
+  Object.keys(seen).forEach(u => { if (scope.all || visible.has(u)) lastSeen[u] = seen[u]; });
+  if (Math.random() < 0.05) store.pruneActivity(KEEP_DAYS).catch(err => console.error('Pangkas log gagal:', err.message));
+  return { success: true, days, since, generated_at: new Date().toISOString(), tracking_since: first, truncated, users: scope.users, events, last_seen: lastSeen };
+}
+
+const EXTRA = { logPageView, getUserActivity };
+
 async function call(name, args, headerToken) {
-  if (!Object.hasOwn(app.API, name)) throw new app.AppError('Fungsi tidak dikenal.');
   let a = Array.isArray(args) ? args.slice() : [];
+  if (Object.hasOwn(EXTRA, name)) return EXTRA[name](a);
+  if (!Object.hasOwn(app.API, name)) throw new app.AppError('Fungsi tidak dikenal.');
   if (HEADER_TOKEN.has(name)) a = [headerToken].concat(a);
   if (PRE[name]) {
     if (!PUBLIC.has(name)) await store.tx(() => app.requireSession_(a[0]));
     a = await PRE[name](a);
   }
-  return store.tx(() => app.API[name].apply(null, a));
+  let actor = '';
+  const result = await store.tx(() => {
+    app.takeActor_();
+    const r = app.API[name].apply(null, a);
+    actor = app.takeActor_();
+    return r;
+  });
+  await track(name, a, result, actor);
+  return result;
 }
 
-module.exports = { call, configure, names: Object.keys(app.API) };
+module.exports = { call, configure, names: Object.keys(app.API).concat(Object.keys(EXTRA)) };
