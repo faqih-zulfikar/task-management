@@ -34,6 +34,7 @@ api.configure({
   storageUrl: SUPABASE_URL,
   storageKey: Deno.env.get("TASK_STORAGE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "",
   projectRef: (SUPABASE_URL.match(/^https:\/\/([a-z0-9]+)\.supabase\.co/) || [])[1] || "",
+  googleClientId: Deno.env.get("GOOGLE_CLIENT_ID") || "",
   superAdmins: (Deno.env.get("SUPER_ADMINS") || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean),
 });
 

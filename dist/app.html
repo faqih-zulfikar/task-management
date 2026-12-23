@@ -531,6 +531,13 @@
         </button>
       </form>
 
+      <div id="google-login-wrap" class="hidden mt-4">
+        <div class="flex items-center gap-3 text-[11px] opacity-60 mb-3">
+          <span class="flex-1 border-t" style="border-color: var(--border-color);"></span>atau<span class="flex-1 border-t" style="border-color: var(--border-color);"></span>
+        </div>
+        <div id="google-login-btn" class="flex justify-center min-h-[44px]"></div>
+      </div>
+
       <div class="tk-theme-dots" role="group" aria-label="Pilih tema">
             <button type="button" data-theme-dot="default" onclick="setTheme('default')" class="w-6 h-6" style="background:linear-gradient(135deg,#163f78 50%,#f5b301 50%)" title="Tema Default" aria-label="Tema Default"></button>
             <button type="button" data-theme-dot="gelap" onclick="setTheme('gelap')" class="w-6 h-6" style="background:linear-gradient(135deg,#0e141d 50%,#3b7dd8 50%)" title="Tema Gelap" aria-label="Tema Gelap"></button>
@@ -2008,6 +2015,15 @@
         <p class="text-[11px] opacity-70 mt-2">Langsung diterapkan dan disimpan di perangkat ini.</p>
       </div>
 
+      <div id="prof-google-sec" class="hidden text-xs pt-4 border-t" style="border-color: var(--border-color);">
+        <div class="font-semibold mb-1">Login dengan Google</div>
+        <p id="prof-google-status" class="text-[11px] opacity-75 mb-2"></p>
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="prof-google-btn" class="min-h-[40px]"></div>
+          <button type="button" id="prof-google-unlink" onclick="unlinkGoogleAccount()" class="hidden px-3 py-2 rounded-xl border font-bold text-rose-600">Putuskan akun Google</button>
+        </div>
+      </div>
+
       <form onsubmit="return handleSaveUserProfile(event);" class="space-y-3.5 text-xs pt-4 border-t" style="border-color: var(--border-color);">
         <div class="flex items-center gap-4">
           <div id="prof-preview-avatar" class="w-16 h-16 rounded-2xl brand-gradient text-white font-extrabold text-lg flex items-center justify-center overflow-hidden shrink-0">
@@ -2251,7 +2267,7 @@
       fetchCoreUpdates: true, createNaskahDinasAndDisposisi: true, updateDisposisi: true,
       deleteDisposisi: true, updateUserProfile: true, saveUserAdmin: true,
       saveUnit: true, moveUnit: true, deleteUnit: true, saveUnitsBulk: true, saveUsersBulk: true, assignUsers: true, logoutSession: true,
-      logPageView: true, getUserActivity: true, addTaskProgress: true, removeTaskResult: true, updateTaskResultDate: true
+      logPageView: true, getUserActivity: true, addTaskProgress: true, removeTaskResult: true, updateTaskResultDate: true, googleStatus: true, linkGoogle: true, unlinkGoogle: true
     };
     var notificationsList = [];
     var galleryList = [];
@@ -2847,14 +2863,7 @@
           [username, password],
           function (res) {
             setLoginLoading(false);
-            if (!res || !res.success || !res.user) {
-              showLoginError((res && res.message) || 'Username atau kata sandi tidak sesuai.');
-              return;
-            }
-            sessionToken = res.token || '';
-            activePageUnitId = 'ALL';
-            applyBackendPayload(res);
-            completeLoginSuccess(res.user);
+            finishBackendLogin(res, 'Username atau kata sandi tidak sesuai.');
           },
           function (err) {
             setLoginLoading(false);
@@ -2878,6 +2887,123 @@
         showLoginError('Terjadi kendala: ' + err.message);
       }
       return false;
+    }
+
+    function finishBackendLogin(res, failMsg) {
+      if (!res || !res.success || !res.user) {
+        showLoginError((res && res.message) || failMsg);
+        return;
+      }
+      sessionToken = res.token || '';
+      activePageUnitId = 'ALL';
+      applyBackendPayload(res);
+      completeLoginSuccess(res.user);
+    }
+
+    // ---------------------------------------------------------------------
+    // Login dengan Google (Google Identity Services). Akun Google dihubungkan
+    // dulu dari Edit Profil; server memverifikasi ID token lalu membuat sesi.
+    // ---------------------------------------------------------------------
+    let googleClientId = '';
+    let googleGisReady = null;
+
+    function loadGoogleGis() {
+      if (!googleGisReady) {
+        googleGisReady = new Promise(function (resolve, reject) {
+          const sc = document.createElement('script');
+          sc.src = 'https://accounts.google.com/gsi/client';
+          sc.async = true;
+          sc.onload = resolve;
+          sc.onerror = function () { reject(new Error('Layanan Google tidak bisa dimuat.')); };
+          document.head.appendChild(sc);
+        }).then(function () {
+          google.accounts.id.initialize({ client_id: googleClientId, callback: onGoogleCredential, ux_mode: 'popup', auto_select: false, cancel_on_tap_outside: true });
+        }).catch(function (err) { googleGisReady = null; throw err; });
+      }
+      return googleGisReady;
+    }
+
+    function renderGoogleButton(el, text) {
+      if (!el || !window.google || !google.accounts) return;
+      el.innerHTML = '';
+      google.accounts.id.renderButton(el, {
+        theme: 'outline', size: 'large', shape: 'pill', text: text || 'signin_with', locale: 'id',
+        width: Math.max(200, Math.min(360, el.clientWidth || 300))
+      });
+    }
+
+    function initGoogleLogin() {
+      if (IS_PREVIEW) return;
+      callGasMethod('googleConfig', [], function (res) {
+        googleClientId = (res && res.client_id) || '';
+        if (!googleClientId) return;
+        loadGoogleGis().then(function () {
+          document.getElementById('google-login-wrap').classList.remove('hidden');
+          renderGoogleButton(document.getElementById('google-login-btn'), 'signin_with');
+        }).catch(function () {});
+      }, function () {});
+    }
+
+    function onGoogleCredential(resp) {
+      const cred = resp && resp.credential;
+      if (!cred) return;
+      if (currentUser && sessionToken) { linkGoogleAccount(cred); return; }
+      hideLoginError();
+      setLoginLoading(true);
+      callGasMethod('loginGoogle', [cred], function (res) {
+        setLoginLoading(false);
+        finishBackendLogin(res, 'Login dengan Google gagal.');
+      }, function (err) {
+        setLoginLoading(false);
+        showLoginError((err && err.message) || String(err));
+      });
+    }
+
+    function refreshGoogleProfile() {
+      const sec = document.getElementById('prof-google-sec');
+      if (!sec) return;
+      if (IS_PREVIEW || !googleClientId) { sec.classList.add('hidden'); return; }
+      sec.classList.remove('hidden');
+      const st = document.getElementById('prof-google-status');
+      const btn = document.getElementById('prof-google-btn');
+      const unlink = document.getElementById('prof-google-unlink');
+      st.textContent = 'Memeriksa...';
+      callGasMethod('googleStatus', [], function (res) {
+        const email = res && res.email;
+        if (email) {
+          st.innerHTML = 'Terhubung dengan <b>' + escapeHtml(email) + '</b>. Anda bisa masuk lewat tombol Google di halaman login.';
+          btn.innerHTML = '';
+          btn.classList.add('hidden');
+          unlink.classList.remove('hidden');
+        } else {
+          st.textContent = 'Belum terhubung. Hubungkan akun Gmail Anda agar bisa masuk tanpa kata sandi.';
+          unlink.classList.add('hidden');
+          btn.classList.remove('hidden');
+          loadGoogleGis().then(function () { renderGoogleButton(btn, 'continue_with'); }).catch(function (err) { st.textContent = err.message; });
+        }
+      }, function (err) { st.textContent = (err && err.message) || String(err); });
+    }
+
+    function linkGoogleAccount(cred) {
+      showLoading('Menghubungkan akun Google...');
+      callGasMethod('linkGoogle', [cred], function (res) {
+        hideLoading();
+        showToast('Akun Google ' + ((res && res.email) || '') + ' terhubung.');
+        refreshGoogleProfile();
+      }, function (err) {
+        hideLoading();
+        showStatusPopup(false, 'Gagal Menghubungkan', (err && err.message) || String(err));
+      });
+    }
+
+    function unlinkGoogleAccount() {
+      if (!confirm('Putuskan akun Google? Setelah ini Anda masuk dengan username dan kata sandi.')) return;
+      callGasMethod('unlinkGoogle', [], function () {
+        showToast('Akun Google diputus.');
+        refreshGoogleProfile();
+      }, function (err) {
+        showStatusPopup(false, 'Gagal', (err && err.message) || String(err));
+      });
     }
 
     function applyBackendPayload(res) {
@@ -6233,6 +6359,7 @@
           : getInitials(currentUser.nama_lengkap);
       }
       openModal('modal-profile');
+      refreshGoogleProfile();
     }
 
     function handleProfilePhotoSelect(event) {
@@ -8648,6 +8775,7 @@
       initTheme();
       loadSavedGalleryCategories();
       if (IS_PREVIEW) initPreviewSeedData();
+      initGoogleLogin();
 
       const restored = loadSavedSession();
       if (restored) {

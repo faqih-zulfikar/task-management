@@ -181,4 +181,46 @@ async function sessionUser(tokenHash) {
   return s && Date.parse(s.expires_at) > Date.now() ? s.username : '';
 }
 
-module.exports = { SCHEMA, TABLES, connect, close, tx, sheet, setSheet, insertActivity, readActivity, lastSeen, firstActivity, pruneActivity, sessionUser };
+// ===========================================================================
+// AKUN GOOGLE TERHUBUNG (login dengan Google), juga di luar tx.
+// ===========================================================================
+let googleEnsured = null;
+function ensureGoogle() {
+  if (!googleEnsured) {
+    const stmts = [
+      `CREATE TABLE IF NOT EXISTS ${SCHEMA}.google_links (sub text PRIMARY KEY, username text NOT NULL UNIQUE, email text NOT NULL DEFAULT '', linked_at timestamptz NOT NULL DEFAULT now())`,
+      `REVOKE ALL ON ${SCHEMA}.google_links FROM anon, authenticated`
+    ];
+    googleEnsured = stmts.reduce((p, sql) => p.then(() => pool.query(sql)), Promise.resolve()).catch(err => { googleEnsured = null; throw err; });
+  }
+  return googleEnsured;
+}
+/** Username yang terhubung ke akun Google (sub), atau ''. */
+async function googleUser(sub) {
+  await ensureGoogle();
+  const res = await pool.query(`SELECT username FROM ${SCHEMA}.google_links WHERE sub = $1`, [sub]);
+  return res.rows[0] ? res.rows[0].username : '';
+}
+/** Email Google yang terhubung ke user, atau ''. */
+async function googleEmailOf(username) {
+  await ensureGoogle();
+  const res = await pool.query(`SELECT email FROM ${SCHEMA}.google_links WHERE username = $1`, [username]);
+  return res.rows[0] ? res.rows[0].email : '';
+}
+/** Menghubungkan (atau mengganti) akun Google milik user. */
+async function setGoogleLink(username, sub, email) {
+  await ensureGoogle();
+  await pool.query(`DELETE FROM ${SCHEMA}.google_links WHERE username = $1 AND sub <> $2`, [username, sub]);
+  await pool.query(
+    `INSERT INTO ${SCHEMA}.google_links (sub, username, email) VALUES ($1, $2, $3) ON CONFLICT (sub) DO UPDATE SET email = EXCLUDED.email WHERE ${SCHEMA}.google_links.username = EXCLUDED.username`,
+    [sub, username, email]);
+}
+async function removeGoogleLink(username) {
+  await ensureGoogle();
+  await pool.query(`DELETE FROM ${SCHEMA}.google_links WHERE username = $1`, [username]);
+}
+
+module.exports = {
+  SCHEMA, TABLES, connect, close, tx, sheet, setSheet, insertActivity, readActivity, lastSeen, firstActivity, pruneActivity, sessionUser,
+  googleUser, googleEmailOf, setGoogleLink, removeGoogleLink
+};

@@ -18,7 +18,7 @@ function supabase(args, quiet) {
   if (r.status !== 0) { console.error('\nGagal: npx supabase ' + args[0] + ' ' + args[1] + '. Sudah menjalankan "npx supabase login"?'); process.exit(r.status || 1); }
 }
 
-supabase(['secrets', 'set', 'ALLOWED_ORIGINS=' + env.ALLOWED_ORIGINS, 'SUPER_ADMINS=' + (env.SUPER_ADMINS || ''), '--project-ref', ref], true);
+supabase(['secrets', 'set', 'ALLOWED_ORIGINS=' + env.ALLOWED_ORIGINS, 'SUPER_ADMINS=' + (env.SUPER_ADMINS || ''), 'GOOGLE_CLIENT_ID=' + (env.GOOGLE_CLIENT_ID || ''), '--project-ref', ref], true);
 supabase(['secrets', 'set', 'TASK_STORAGE_KEY=' + env.SUPABASE_SECRET_KEY, '--project-ref', ref], true);
 supabase(['functions', 'deploy', 'task-api', '--project-ref', ref, '--no-verify-jwt', '--use-api']);
 console.log(`\nEdge Function aktif: https://${ref}.supabase.co/functions/v1/task-api`);

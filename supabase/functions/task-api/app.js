@@ -256,7 +256,61 @@ var require_store = __commonJS({
       const s = res.rows[0];
       return s && Date.parse(s.expires_at) > Date.now() ? s.username : "";
     }
-    module.exports = { SCHEMA, TABLES, connect, close, tx, sheet, setSheet, insertActivity, readActivity, lastSeen, firstActivity, pruneActivity, sessionUser };
+    var googleEnsured = null;
+    function ensureGoogle() {
+      if (!googleEnsured) {
+        const stmts = [
+          `CREATE TABLE IF NOT EXISTS ${SCHEMA}.google_links (sub text PRIMARY KEY, username text NOT NULL UNIQUE, email text NOT NULL DEFAULT '', linked_at timestamptz NOT NULL DEFAULT now())`,
+          `REVOKE ALL ON ${SCHEMA}.google_links FROM anon, authenticated`
+        ];
+        googleEnsured = stmts.reduce((p, sql) => p.then(() => pool.query(sql)), Promise.resolve()).catch((err) => {
+          googleEnsured = null;
+          throw err;
+        });
+      }
+      return googleEnsured;
+    }
+    async function googleUser(sub) {
+      await ensureGoogle();
+      const res = await pool.query(`SELECT username FROM ${SCHEMA}.google_links WHERE sub = $1`, [sub]);
+      return res.rows[0] ? res.rows[0].username : "";
+    }
+    async function googleEmailOf(username) {
+      await ensureGoogle();
+      const res = await pool.query(`SELECT email FROM ${SCHEMA}.google_links WHERE username = $1`, [username]);
+      return res.rows[0] ? res.rows[0].email : "";
+    }
+    async function setGoogleLink(username, sub, email) {
+      await ensureGoogle();
+      await pool.query(`DELETE FROM ${SCHEMA}.google_links WHERE username = $1 AND sub <> $2`, [username, sub]);
+      await pool.query(
+        `INSERT INTO ${SCHEMA}.google_links (sub, username, email) VALUES ($1, $2, $3) ON CONFLICT (sub) DO UPDATE SET email = EXCLUDED.email WHERE ${SCHEMA}.google_links.username = EXCLUDED.username`,
+        [sub, username, email]
+      );
+    }
+    async function removeGoogleLink(username) {
+      await ensureGoogle();
+      await pool.query(`DELETE FROM ${SCHEMA}.google_links WHERE username = $1`, [username]);
+    }
+    module.exports = {
+      SCHEMA,
+      TABLES,
+      connect,
+      close,
+      tx,
+      sheet,
+      setSheet,
+      insertActivity,
+      readActivity,
+      lastSeen,
+      firstActivity,
+      pruneActivity,
+      sessionUser,
+      googleUser,
+      googleEmailOf,
+      setGoogleLink,
+      removeGoogleLink
+    };
   }
 });
 
@@ -970,6 +1024,16 @@ var require_app = __commonJS({
       if (!matched || !verifyPassword(pass, matched.password)) return { success: false, message: "Username atau password salah." };
       if (String(matched.status || "Aktif").toLowerCase() !== "aktif") return { success: false, message: "Akun sedang tidak aktif." };
       if (String(matched.password).indexOf("scrypt$") !== 0) matched.password = hashPassword(pass);
+      const token = createSession_(uname);
+      const payload = buildScopedPayload_(getSessionContext_(token));
+      payload.token = token;
+      return payload;
+    }
+    function loginAsUser_(username) {
+      const uname = String(username || "").trim().toLowerCase();
+      const matched = uname && findRow_("Users", "username", uname);
+      if (!matched) return { success: false, message: "User yang terhubung ke akun Google ini sudah tidak ada." };
+      if (String(matched.status || "Aktif").toLowerCase() !== "aktif") return { success: false, message: "Akun sedang tidak aktif." };
       const token = createSession_(uname);
       const payload = buildScopedPayload_(getSessionContext_(token));
       payload.token = token;
@@ -1781,6 +1845,7 @@ var require_app = __commonJS({
       requireSession_,
       takeActor_,
       activityScope_,
+      loginAsUser_,
       API: {
         loginUser,
         logoutSession,
@@ -1819,7 +1884,9 @@ var require_api = __commonJS({
     var HEADER_TOKEN = /* @__PURE__ */ new Set(["saveNotification", "likeGalleryPhoto", "saveGalleryPhoto", "saveGalleryCategories", "getDatabaseUrl"]);
     var PUBLIC = /* @__PURE__ */ new Set(["loginUser", "logoutSession"]);
     var STORAGE = { url: "", key: "", bucket: "task-files" };
+    var GOOGLE = { clientId: "" };
     function configure(c) {
+      GOOGLE.clientId = String(c.googleClientId || "").trim();
       if (c.storageUrl) STORAGE.url = c.storageUrl.replace(/\/+$/, "");
       if (c.storageKey) STORAGE.key = c.storageKey;
       app.configure({ superAdmins: c.superAdmins || [], projectRef: c.projectRef || "" });
@@ -1958,7 +2025,86 @@ var require_api = __commonJS({
       if (Math.random() < 0.05) store.pruneActivity(KEEP_DAYS).catch((err) => console.error("Pangkas log gagal:", err.message));
       return { success: true, days, since, generated_at: (/* @__PURE__ */ new Date()).toISOString(), tracking_since: first, truncated, users: scope.users, events, last_seen: lastSeen };
     }
-    var EXTRA = { logPageView, getUserActivity };
+    var GOOGLE_CERTS = "https://www.googleapis.com/oauth2/v3/certs";
+    var googleKeys = { at: 0, maxAge: 0, keys: {} };
+    var subtle = () => globalThis.crypto && globalThis.crypto.subtle || crypto.webcrypto.subtle;
+    var b64url = (s) => Buffer.from(String(s).replace(/-/g, "+").replace(/_/g, "/"), "base64");
+    async function googleKey(kid) {
+      const fresh = Date.now() - googleKeys.at < googleKeys.maxAge;
+      if (!fresh || !googleKeys.keys[kid]) {
+        const r = await fetch(GOOGLE_CERTS);
+        if (!r.ok) throw new Error("Kunci Google tidak bisa diambil: HTTP " + r.status);
+        const m = /max-age=(\d+)/.exec(r.headers.get("cache-control") || "");
+        const keys = {};
+        for (const jwk of (await r.json()).keys || []) {
+          keys[jwk.kid] = await subtle().importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+        }
+        googleKeys = { at: Date.now(), maxAge: Math.min(86400, m ? Number(m[1]) : 3600) * 1e3, keys };
+      }
+      return googleKeys.keys[kid];
+    }
+    async function verifyGoogle(credential) {
+      if (!GOOGLE.clientId) throw new app.AppError("Login dengan Google belum diaktifkan.");
+      const parts = String(credential || "").split(".");
+      const bad = () => new app.AppError("Token Google tidak valid. Coba masuk lagi.");
+      if (parts.length !== 3) throw bad();
+      let head, claims;
+      try {
+        head = JSON.parse(b64url(parts[0]));
+        claims = JSON.parse(b64url(parts[1]));
+      } catch {
+        throw bad();
+      }
+      if (head.alg !== "RS256" || !head.kid) throw bad();
+      const key = await googleKey(head.kid);
+      if (!key) throw bad();
+      const ok = await subtle().verify("RSASSA-PKCS1-v1_5", key, b64url(parts[2]), Buffer.from(parts[0] + "." + parts[1]));
+      const now = Date.now() / 1e3;
+      if (!ok || !["accounts.google.com", "https://accounts.google.com"].includes(claims.iss) || claims.aud !== GOOGLE.clientId || !(Number(claims.exp) > now - 60) || !claims.sub) throw bad();
+      if (claims.email_verified !== true && claims.email_verified !== "true") throw new app.AppError("Email akun Google ini belum terverifikasi.");
+      return { sub: String(claims.sub), email: String(claims.email || "").toLowerCase().slice(0, 200) };
+    }
+    async function sessionOf(token) {
+      const t = String(token || "").trim();
+      const uname = t ? await store.sessionUser(crypto.createHash("sha256").update(t).digest("hex")) : "";
+      if (!uname) throw new app.AppError("SESSION_EXPIRED: Sesi Anda berakhir, silakan login kembali.");
+      return uname;
+    }
+    async function googleConfig() {
+      return { success: true, client_id: GOOGLE.clientId };
+    }
+    async function loginGoogle(a) {
+      const g = await verifyGoogle(a[0]);
+      const uname = await store.googleUser(g.sub);
+      if (!uname) {
+        await store.insertActivity([{ username: g.email.slice(0, 60), jenis: "login_gagal", detail: "Akun Google belum terhubung" }]);
+        return { success: false, message: "Akun Google " + g.email + " belum terhubung ke Task Management. Masuk dengan username dan kata sandi, lalu hubungkan dari menu Edit Profil." };
+      }
+      const result = await store.tx(() => app.loginAsUser_(uname));
+      if (result && result.token) await store.insertActivity([{ username: uname, jenis: "login", detail: "Google" }]);
+      else await store.insertActivity([{ username: uname, jenis: "login_gagal", detail: result && result.message || "" }]);
+      return result;
+    }
+    async function googleStatus(a) {
+      const uname = await sessionOf(a[0]);
+      return { success: true, enabled: !!GOOGLE.clientId, email: await store.googleEmailOf(uname) };
+    }
+    async function linkGoogle(a) {
+      const uname = await sessionOf(a[0]);
+      const g = await verifyGoogle(a[1]);
+      const owner = await store.googleUser(g.sub);
+      if (owner && owner !== uname) throw new app.AppError("Akun Google " + g.email + " sudah terhubung ke user lain.");
+      await store.setGoogleLink(uname, g.sub, g.email);
+      await store.insertActivity([{ username: uname, jenis: "ubah", detail: "Profil Pengguna" }]);
+      return { success: true, email: g.email };
+    }
+    async function unlinkGoogle(a) {
+      const uname = await sessionOf(a[0]);
+      await store.removeGoogleLink(uname);
+      await store.insertActivity([{ username: uname, jenis: "ubah", detail: "Profil Pengguna" }]);
+      return { success: true };
+    }
+    var EXTRA = { logPageView, getUserActivity, googleConfig, loginGoogle, googleStatus, linkGoogle, unlinkGoogle };
     async function call(name, args, headerToken) {
       let a = Array.isArray(args) ? args.slice() : [];
       if (Object.hasOwn(EXTRA, name)) return EXTRA[name](a);

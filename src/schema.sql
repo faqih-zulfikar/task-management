@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS activity_log (id bigserial PRIMARY KEY, ts timestampt
 CREATE INDEX IF NOT EXISTS activity_log_ts ON activity_log (ts);
 CREATE INDEX IF NOT EXISTS activity_log_user_ts ON activity_log (username, ts);
 
+-- Akun Google yang terhubung (login dengan Google). Satu akun Google untuk satu user, dan sebaliknya.
+-- Dibaca langsung oleh src/api.js (di luar store.tx); Edge Function juga membuatnya sendiri bila belum ada.
+CREATE TABLE IF NOT EXISTS google_links (sub text PRIMARY KEY, username text NOT NULL UNIQUE, email text NOT NULL DEFAULT '', linked_at timestamptz NOT NULL DEFAULT now());
+
 -- Tidak dibuka lewat REST API Supabase: hanya Edge Function (koneksi database langsung) yang membaca tabel ini.
 REVOKE ALL ON SCHEMA task_mgmt FROM anon, authenticated;
 REVOKE ALL ON ALL TABLES IN SCHEMA task_mgmt FROM anon, authenticated;

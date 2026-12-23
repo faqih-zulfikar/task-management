@@ -22,6 +22,19 @@ Halaman memanggil `https://<project-ref>.supabase.co/functions/v1/task-api/<fung
 - **Administrasi**: menu berisi **User Management** (struktur organisasi, pegawai, hak akses) dan **Keaktifan User**. Keaktifan User hanya untuk Super Admin, Kapus/Eselon I, SPV/Kabid, dan Admin Bidang, dan hanya menampilkan user dalam cakupan mereka. Isinya: user aktif, total login, perubahan data, login gagal, grafik login dan perubahan data per hari, heatmap jam aktif, status keaktifan (aktif ≤7 hari, kurang aktif 8–30 hari, tidak aktif >30 hari, belum pernah), halaman paling sering dibuka, perubahan per modul, tabel per user, dan ekspor CSV. Datanya dari tabel `activity_log`, yang diisi server saat login (berhasil atau gagal), saat halaman dibuka, dan saat data disimpan. Tabel ini tidak dimuat bersama tabel lain, jadi tidak memperlambat aplikasi; log lebih dari 400 hari dipangkas otomatis. Aktivitas sebelum fitur ini dipasang tidak tercatat.
 - **Kaleidoskop**: laporan per tahun, semester, triwulan, atau bulan, berisi angka kunci, linimasa kegiatan, produk dan prototipe, galeri momen, serta apresiasi. Bisa dicetak atau disimpan sebagai PDF dari browser.
 
+## Login dengan Google
+
+Selain username dan kata sandi, user bisa masuk dengan akun Google (Gmail). Akun Google tidak membuat user baru: user masuk dulu dengan username dan kata sandi, lalu menekan **Hubungkan** di **Edit Profil → Login dengan Google**. Setelah itu tombol Google di halaman login bisa dipakai. Satu akun Google hanya untuk satu user. Akun bisa diputus dari tempat yang sama.
+
+Server memeriksa ID token Google (tanda tangan dengan kunci publik Google, penerbit, Client ID, masa berlaku, dan email terverifikasi) sebelum membuat sesi. Hubungan akun disimpan di tabel `google_links`, yang dibuat sendiri oleh Edge Function bila belum ada. Login lewat Google tercatat di Keaktifan User.
+
+Cara mengaktifkan (sekali):
+
+1. Di [Google Cloud Console](https://console.cloud.google.com/apis/credentials), buat **OAuth client ID** bertipe **Web application**. Isi **Authorized JavaScript origins** dengan `https://faqih-zulfikar.github.io`, `https://task-kita.blogspot.com`, dan `http://localhost:8080`. Redirect URI tidak perlu.
+2. Isi `GOOGLE_CLIENT_ID` di `.env` dengan Client ID tersebut (bukan Client secret), lalu jalankan `npm run deploy`.
+
+Selama `GOOGLE_CLIENT_ID` kosong, tombol Google tidak tampil.
+
 ## Aplikasi (PWA)
 
 Halaman ini bisa dipasang sebagai aplikasi di HP maupun laptop.

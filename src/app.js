@@ -618,6 +618,18 @@ function loginUser(username, password) {
   return payload;
 }
 
+/** Login setelah akun Google diverifikasi src/api.js dan ditemukan user yang terhubung. */
+function loginAsUser_(username) {
+  const uname = String(username || '').trim().toLowerCase();
+  const matched = uname && findRow_('Users', 'username', uname);
+  if (!matched) return { success: false, message: 'User yang terhubung ke akun Google ini sudah tidak ada.' };
+  if (String(matched.status || 'Aktif').toLowerCase() !== 'aktif') return { success: false, message: 'Akun sedang tidak aktif.' };
+  const token = createSession_(uname);
+  const payload = buildScopedPayload_(getSessionContext_(token));
+  payload.token = token;
+  return payload;
+}
+
 /**
  * Hak melihat Keaktifan User dan daftar user yang boleh dilihat (sama dengan cakupan Manajemen Tim).
  * Dipakai src/api.js sebelum membaca log; log sendiri tidak dimuat di sini.
@@ -1382,7 +1394,7 @@ function saveGalleryCategories(token, list) {
 }
 
 module.exports = {
-  AppError, configure, seedDefaults, resetPassword, requireSession_, takeActor_, activityScope_,
+  AppError, configure, seedDefaults, resetPassword, requireSession_, takeActor_, activityScope_, loginAsUser_,
   API: {
     loginUser, logoutSession, fetchCoreUpdates, getDatabaseUrl,
     createNaskahDinasAndDisposisi, updateDisposisi, deleteDisposisi, addTaskProgress, removeTaskResult, updateTaskResultDate, saveNotification,
