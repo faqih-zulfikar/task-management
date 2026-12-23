@@ -1,0 +1,61 @@
+{
+  "name": "Task Management | from idea to impact",
+  "short_name": "Task Mgmt",
+  "description": "Disposisi, penugasan tim, proyek, dan laporan kegiatan.",
+  "id": "https://task-kita.blogspot.com/",
+  "start_url": "https://task-kita.blogspot.com/",
+  "scope": "https://task-kita.blogspot.com/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eef2f7",
+  "theme_color": "#1f5fae",
+  "lang": "id",
+  "categories": [
+    "productivity",
+    "business"
+  ],
+  "icons": [
+    {
+      "src": "https://hspiwqbnzqldulkjzaqz.supabase.co/storage/v1/object/public/task-web/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://hspiwqbnzqldulkjzaqz.supabase.co/storage/v1/object/public/task-web/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://hspiwqbnzqldulkjzaqz.supabase.co/storage/v1/object/public/task-web/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "My Task",
+      "short_name": "My Task",
+      "url": "https://task-kita.blogspot.com/?view=mytask",
+      "icons": [
+        {
+          "src": "https://hspiwqbnzqldulkjzaqz.supabase.co/storage/v1/object/public/task-web/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Disposisi & Tugas",
+      "short_name": "Tugas",
+      "url": "https://task-kita.blogspot.com/?view=disposisi",
+      "icons": [
+        {
+          "src": "https://hspiwqbnzqldulkjzaqz.supabase.co/storage/v1/object/public/task-web/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}

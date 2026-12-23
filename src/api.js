@@ -103,7 +103,7 @@ const PRE = {
 /** Fungsi yang mengubah data → nama modul di dashboard Keaktifan User. */
 const MODUL = {
   createNaskahDinasAndDisposisi: 'Naskah Dinas & Disposisi', updateDisposisi: 'Disposisi & Tugas', deleteDisposisi: 'Disposisi & Tugas',
-  addTaskProgress: 'Progres & Hasil Tugas', removeTaskResult: 'Progres & Hasil Tugas',
+  addTaskProgress: 'Progres & Hasil Tugas', removeTaskResult: 'Progres & Hasil Tugas', updateTaskResultDate: 'Progres & Hasil Tugas',
   updateUserProfile: 'Profil Pengguna', saveUserAdmin: 'User Management', saveUsersBulk: 'User Management', assignUsers: 'User Management',
   saveUnit: 'Struktur Organisasi', moveUnit: 'Struktur Organisasi', deleteUnit: 'Struktur Organisasi', saveUnitsBulk: 'Struktur Organisasi',
   saveGalleryPhoto: 'Galeri', likeGalleryPhoto: 'Galeri', saveGalleryCategories: 'Galeri'

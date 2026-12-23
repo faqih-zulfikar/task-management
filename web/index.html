@@ -1704,7 +1704,7 @@
           <form id="det-progress-form" onsubmit="return submitTaskProgress(event);" class="p-3.5 rounded-2xl border border-sky-500/30 bg-sky-500/5 space-y-2.5 text-xs">
             <div class="font-bold">Laporkan Progres / Hasil Pekerjaan</div>
             <textarea id="prg-text" rows="3" placeholder="Apa yang sudah dikerjakan, kendala, atau ringkasan hasil..." class="w-full px-3 py-2 rounded-xl border"></textarea>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
               <div>
                 <label class="block font-semibold mb-1">Progres menjadi (<span id="prg-progress-val">-</span>)</label>
                 <input id="prg-progress" type="range" min="0" max="100" step="5" oninput="document.getElementById('prg-progress-val').textContent = this.value + '%'; this.dataset.touched = '1';" class="w-full" />
@@ -1712,6 +1712,10 @@
               <div>
                 <label class="block font-semibold mb-1">Lampiran hasil (PDF, gambar, Word, Excel, PowerPoint, maks 8 MB)</label>
                 <input id="prg-file" type="file" accept=".pdf,image/*,.docx,.xlsx,.pptx" class="w-full text-[11px]" />
+              </div>
+              <div>
+                <label for="prg-tanggal" class="block font-semibold mb-1">Tanggal dokumentasi</label>
+                <input id="prg-tanggal" type="date" class="w-full px-3 py-2 rounded-xl border" title="Bawaan: tanggal kegiatan. Bisa diubah." />
               </div>
             </div>
             <div class="flex justify-end">
@@ -2147,7 +2151,7 @@
       fetchCoreUpdates: true, createNaskahDinasAndDisposisi: true, updateDisposisi: true,
       deleteDisposisi: true, updateUserProfile: true, saveUserAdmin: true,
       saveUnit: true, moveUnit: true, deleteUnit: true, saveUnitsBulk: true, saveUsersBulk: true, assignUsers: true, logoutSession: true,
-      logPageView: true, getUserActivity: true, addTaskProgress: true, removeTaskResult: true
+      logPageView: true, getUserActivity: true, addTaskProgress: true, removeTaskResult: true, updateTaskResultDate: true
     };
     var notificationsList = [];
     var galleryList = [];
@@ -5004,6 +5008,7 @@
       document.getElementById('det-progress-form').classList.toggle('hidden', role === 'viewer' || (!isMgr && d.status === 'Close'));
       document.getElementById('prg-text').value = '';
       document.getElementById('prg-file').value = '';
+      document.getElementById('prg-tanggal').value = taskActivityDate(d) || todayLocalStr();
       const prgP = document.getElementById('prg-progress');
       prgP.value = Number(d.progress || 0);
       prgP.dataset.touched = '';
@@ -5046,7 +5051,10 @@
             : '<a href="' + escapeHtml(h.url) + '" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center aspect-video text-3xl bg-black/5">📄</a>') +
           '<div class="p-2 space-y-0.5">' +
             '<a href="' + escapeHtml(h.url) + '" target="_blank" rel="noopener noreferrer" class="font-semibold block truncate hover:underline">' + escapeHtml(h.name) + '</a>' +
-            '<div class="text-[10px] opacity-65 truncate">' + escapeHtml(h.name_by || h.by) + ' • ' + escapeHtml(String(h.at || '').slice(0, 10)) + '</div>' +
+            '<div class="text-[10px] opacity-65 truncate">' + escapeHtml(h.name_by || h.by) + ' • ' +
+              (canDel
+                ? '<input type="date" value="' + escapeHtml(hasilDate(h, d)) + '" onchange="updateTaskResultDateUi(\'' + escapeHtml(d.disp_id) + '\', \'' + escapeHtml(h.id) + '\', this)" title="Tanggal dokumentasi (klik untuk mengubah)" aria-label="Tanggal dokumentasi" class="hasil-date bg-transparent border-0 p-0 text-[10px] cursor-pointer hover:underline" />'
+                : '<span title="Tanggal dokumentasi">' + escapeHtml(hasilDate(h, d)) + '</span>') + '</div>' +
             (canDel ? '<button type="button" onclick="removeTaskResultUi(\'' + escapeHtml(d.disp_id) + '\', \'' + escapeHtml(h.id) + '\')" class="text-[10px] font-bold text-rose-600 hover:underline">Hapus</button>' : '') +
           '</div></div>';
       }).join('') : '<div class="col-span-full opacity-65">Belum ada file atau gambar hasil pekerjaan.</div>';
@@ -5193,6 +5201,8 @@
       if (!text && !file) { showStatusPopup(false, 'Belum Ada Isi', 'Tuliskan catatan progres atau pilih file hasil.'); return false; }
       if (file && file.size > 8 * 1024 * 1024) { showStatusPopup(false, 'File Terlalu Besar', 'Ukuran file maksimal 8 MB.'); return false; }
       const payload = { id: d.disp_id, text: text };
+      const tgl = document.getElementById('prg-tanggal').value;
+      if (file && tgl) payload.tanggal = tgl;
       const prg = document.getElementById('prg-progress');
       if (prg.dataset.touched) payload.progress = Number(prg.value);
       showLoading(file ? 'Mengunggah hasil pekerjaan...' : 'Mengirim progres...');
@@ -5222,6 +5232,36 @@
         showStatusPopup(false, 'Gagal', (err && err.message) || String(err));
       });
       return false;
+    }
+
+    /** Tanggal kegiatan tugas: tanggal rapat/acara bila ada, selain itu tanggal mulai. */
+    function taskActivityDate(d) {
+      const ok = function (v) { const s = String(v || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : ''; };
+      return ok(d.rapat_hari_tanggal || d.rapat_tanggal) || ok(d.tanggal_mulai);
+    }
+    function todayLocalStr() {
+      const n = new Date();
+      return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+    }
+    /** Tanggal dokumentasi lampiran: yang disimpan, bawaan tanggal kegiatan. */
+    function hasilDate(h, d) {
+      return h.tanggal || taskActivityDate(d) || String(fmtWaktu(h.at) || '').slice(0, 10);
+    }
+
+    function updateTaskResultDateUi(taskId, resultId, el) {
+      const val = el.value;
+      if (!val) return;
+      const d = findTask(taskId);
+      const h = d && (d.hasil || []).filter(function (x) { return x.id === resultId; })[0];
+      if (h) h.tanggal = val;
+      callGasMethod('updateTaskResultDate', [taskId, resultId, val], function (res) {
+        if (res && res.success === false) showStatusPopup(false, 'Gagal', res.message || 'Tanggal tidak tersimpan.');
+        else showToast('Tanggal dokumentasi diperbarui.');
+        syncFromBackend(false);
+      }, function (err) {
+        showStatusPopup(false, 'Gagal Mengubah Tanggal', (err && err.message) || String(err));
+        syncFromBackend(false);
+      });
     }
 
     function removeTaskResultUi(taskId, resultId) {

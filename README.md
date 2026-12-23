@@ -73,13 +73,13 @@ Alamat: https://task-kita.blogspot.com/. Database, akun, dan Edge Function `task
 | Bagian | Tempat |
 |---|---|
 | Tema pemuat | Blogger (`dist/tema-blogger.xml`, sumber `blogger/tema-blogger.xml`) |
-| Halaman aplikasi, foto latar, ikon | Supabase Storage, bucket publik `task-web` (dibuat dari `web/` oleh `scripts/blogger.js`) |
+| Halaman aplikasi, manifest PWA, foto latar, ikon | Supabase Storage, bucket publik `task-web` (dibuat dari `web/` oleh `scripts/blogger.js`) |
 
 Sumber halamannya tetap `web/index.html`. Saat build, `scripts/blogger.js` mengubahnya khusus untuk Blogspot:
 
 - Tema warna Portal Menu: **Default** (biru tua dan emas), **Gelap**, **Bumi**, **ICS** (sidebar biru melayang dan garis emas) dan **Barbie** (pink). Fontnya Plus Jakarta Sans. Pilihan tema ada di **Edit Profil** (klik kartu profil di sidebar, atau **Lainnya → Edit Profil Saya** di HP) dan di bawah form login. Pilihan lama `pink`, `dark`, dan `rainbow` otomatis dipindah ke Barbie, Gelap, dan Default.
 - Latar halaman login memakai `blogger/login-bg.jpg`. Untuk mengganti foto, timpa file itu lalu jalankan `npm run siapkan`. Nama file di bucket memuat sidik isinya, jadi browser langsung memakai foto baru.
-- PWA tidak tersedia, karena Blogger tidak bisa menyajikan `sw.js` dan manifest dari alamat blog. Tombol **Pasang Aplikasi** disembunyikan. Untuk memasang sebagai aplikasi, pakai versi GitHub Pages.
+- Bisa dipasang sebagai aplikasi (PWA), dengan tombol **Pasang Aplikasi** yang sama seperti versi GitHub. Manifest dibuat dari `web/manifest.webmanifest` dengan alamat mutlak (`start_url` dan `scope` di blog, ikon di bucket), lalu disimpan di bucket karena Blogger tidak bisa menyajikan file sendiri. Blogger juga tidak bisa menyajikan service worker, jadi versi ini tidak punya tampilan offline: tanpa sinyal, aplikasi menampilkan halaman gagal muat. Chrome dan Edge tidak lagi mewajibkan service worker untuk memasang aplikasi. Alamat blog bisa diganti lewat `BLOG_URL` di `.env`.
 
 Pemasangan pertama:
 

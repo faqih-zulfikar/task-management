@@ -7,10 +7,12 @@
  * Database dan Edge Function "task-api" sama dengan versi GitHub. Saat build, halaman diubah menjadi:
  *   - tema warna Portal Menu (Default, Gelap, Bumi, ICS, Barbie) dan font Plus Jakarta Sans
  *   - halaman login berlatar foto (blogger/login-bg.jpg)
- *   - tanpa PWA, karena Blogger tidak bisa menyajikan sw.js dan manifest di alamat blog
+ *   - PWA tanpa service worker: manifest (start_url/scope di alamat blog, ikon di bucket) disimpan di bucket,
+ *     karena Blogger tidak bisa menyajikan file sendiri. Chrome tidak lagi mewajibkan service worker untuk
+ *     memasang aplikasi; konsekuensinya tidak ada tampilan offline.
  *
- *   npm run build:blogger  membuat dist/app.html dan dist/tema-blogger.xml
- *   npm run siapkan        build, membuat bucket, lalu mengunggah halaman, foto latar, dan ikon (butuh .env)
+ *   npm run build:blogger  membuat dist/app.html, dist/manifest.webmanifest, dan dist/tema-blogger.xml
+ *   npm run siapkan        build, membuat bucket, lalu mengunggah halaman, manifest, foto latar, dan ikon (butuh .env)
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -21,7 +23,7 @@ const ROOT = path.join(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 const WEB_BUCKET = 'task-web';
 const BG_FILE = path.join(ROOT, 'blogger', 'login-bg.jpg');
-const ICONS = ['favicon-32.png', 'icon.svg', 'apple-touch-icon.png'];
+const ICONS = ['favicon-32.png', 'icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 const env = loadEnv();
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
@@ -34,6 +36,23 @@ function supabaseUrl() {
 const apiBase = () => (env.API_BASE ? env.API_BASE.replace(/\/+$/, '') : supabaseUrl() + '/functions/v1/task-api');
 const publicBase = () => `${supabaseUrl()}/storage/v1/object/public/${WEB_BUCKET}`;
 const pageUrl = () => publicBase() + '/app.html';
+const manifestUrl = () => publicBase() + '/manifest.webmanifest';
+/** Alamat blog (awal dan cakupan aplikasi terpasang). Bisa diganti lewat BLOG_URL di .env. */
+const blogUrl = () => (env.BLOG_URL || 'https://task-kita.blogspot.com/').replace(/\/*$/, '/');
+
+/** Manifest versi GitHub, dengan alamat mutlak: halaman di blog, ikon di bucket. */
+function buildManifest() {
+  const m = JSON.parse(read('web/manifest.webmanifest'));
+  const blog = blogUrl(), pub = publicBase();
+  const abs = (u) => new URL(u, blog).href;
+  const icon = (i) => Object.assign({}, i, { src: pub + '/' + String(i.src).replace(/^\.?\//, '') });
+  return Object.assign(m, {
+    id: blog, start_url: blog, scope: blog,
+    theme_color: '#1f5fae', background_color: '#eef2f7',
+    icons: (m.icons || []).map(icon),
+    shortcuts: (m.shortcuts || []).map((sc) => Object.assign({}, sc, { url: abs(sc.url), icons: (sc.icons || []).map(icon) }))
+  });
+}
 /** Nama foto latar memuat sidik isinya, sehingga cache browser langsung berganti bila fotonya diganti. */
 function bgName() {
   const hash = crypto.createHash('sha256').update(fs.readFileSync(BG_FILE)).digest('hex').slice(0, 10);
@@ -156,8 +175,6 @@ function themeCss(bgUrl) {
       .tk-login-bg::after { background: var(--lg-fade); }
     }
 
-    /* Tanpa PWA di versi Blogspot */
-    #pwa-install-btn, #pwa-install-btn-mobile { display: none !important; }
 `;
 }
 
@@ -168,14 +185,19 @@ function buildApp(bgUrl) {
 
   page = replaceOnce(page, '<meta name="theme-color" content="#005FAC" />', '<meta name="theme-color" content="#1f5fae" />', 'theme-color');
 
-  // PWA dibuang; ikon diambil dari bucket.
+  // PWA: manifest dan ikon dari bucket (service worker tidak bisa dipasang di Blogger).
   const pwaStart = page.indexOf('  <!-- PWA: manifest');
   const pwaEnd = page.indexOf('<meta name="apple-mobile-web-app-title" content="Task Mgmt" />');
   if (pwaStart < 0 || pwaEnd < pwaStart) throw new Error('Blok PWA di <head> tidak ditemukan. Sesuaikan scripts/blogger.js.');
   page = page.slice(0, pwaStart) +
+    `  <link rel="manifest" href="${manifestUrl()}" />\n` +
     `  <link rel="icon" type="image/png" sizes="32x32" href="${pub}/icons/favicon-32.png" />\n` +
     `  <link rel="icon" type="image/svg+xml" href="${pub}/icons/icon.svg" />\n` +
-    `  <link rel="apple-touch-icon" href="${pub}/icons/apple-touch-icon.png" />` +
+    `  <link rel="apple-touch-icon" href="${pub}/icons/apple-touch-icon.png" />\n` +
+    '  <meta name="apple-mobile-web-app-capable" content="yes" />\n' +
+    '  <meta name="mobile-web-app-capable" content="yes" />\n' +
+    '  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />\n' +
+    '  <meta name="apple-mobile-web-app-title" content="Task Mgmt" />' +
     page.slice(pwaEnd + '<meta name="apple-mobile-web-app-title" content="Task Mgmt" />'.length);
   page = replaceOnce(page, "navigator.serviceWorker.register('sw.js').catch(function () {});",
     '/* Versi Blogspot tanpa service worker. */', 'pendaftaran service worker');
@@ -224,6 +246,7 @@ function build() {
   fs.mkdirSync(DIST, { recursive: true });
   fs.writeFileSync(path.join(DIST, 'app.html'), buildApp(`${publicBase()}/${bg}`));
   fs.writeFileSync(path.join(DIST, 'tema-blogger.xml'), buildTheme());
+  fs.writeFileSync(path.join(DIST, 'manifest.webmanifest'), JSON.stringify(buildManifest(), null, 2) + '\n');
   return bg;
 }
 
@@ -251,6 +274,7 @@ async function siapkan() {
   for (const icon of ICONS) {
     await upload('icons/' + icon, path.join(ROOT, 'web', 'icons', icon), icon.endsWith('.svg') ? 'image/svg+xml' : 'image/png', 86400);
   }
+  await upload('manifest.webmanifest', path.join(DIST, 'manifest.webmanifest'), 'application/manifest+json', 3600);
   await upload('app.html', path.join(DIST, 'app.html'), 'text/html; charset=utf-8', 60);
   console.log('Halaman aplikasi terunggah: ' + pageUrl());
   console.log('Tema Blogger: ' + path.join(DIST, 'tema-blogger.xml'));
@@ -258,7 +282,7 @@ async function siapkan() {
 
 const command = process.argv[2];
 if (command === 'build') {
-  try { build(); console.log('Selesai: dist/app.html dan dist/tema-blogger.xml'); }
+  try { build(); console.log('Selesai: dist/app.html, dist/manifest.webmanifest, dan dist/tema-blogger.xml'); }
   catch (err) { console.error('Gagal: ' + err.message); process.exitCode = 1; }
 } else if (command === 'siapkan') {
   siapkan().catch((err) => { console.error('Gagal: ' + err.message); process.exitCode = 1; });

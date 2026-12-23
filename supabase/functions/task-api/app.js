@@ -1359,7 +1359,8 @@ var require_app = __commonJS({
           by: ctx.username,
           name_by: actor,
           at,
-          caption: String(data.caption || text).slice(0, 200)
+          caption: String(data.caption || text).slice(0, 200),
+          tanggal: validDate_(data.tanggal) || activityDate_(cur) || at.slice(0, 10)
         };
         hasil.push(item);
         row.hasil_json = JSON.stringify(hasil);
@@ -1372,6 +1373,29 @@ var require_app = __commonJS({
       row.updated_at = at;
       notifyTask_(ctx, cur, [cur.created_by], "Progres baru: " + (cur.is_rahasia ? "tugas rahasia" : cur.perihal), (text || "Lampiran hasil kerja").slice(0, 160));
       return { success: true, id: cur.id, entry };
+    }
+    function activityDate_(t) {
+      return validDate_(t.rapat_hari_tanggal) || validDate_(t.tanggal_mulai);
+    }
+    function validDate_(v) {
+      const s = formatDateStr(v);
+      return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : "";
+    }
+    function updateTaskResultDate(token, taskId, resultId, tanggal) {
+      const ctx = getTaskContext_(token, taskId);
+      const tgl = validDate_(tanggal);
+      if (!tgl) throw new AppError("Tanggal dokumentasi tidak valid.");
+      const row = findRow_("Disposisi", "id", ctx.task.id);
+      const cur = hydrateDisposisi(row);
+      const item = cur.hasil.filter((h) => h.id === resultId)[0];
+      if (!item) throw new AppError("Lampiran tidak ditemukan.");
+      if (item.by !== ctx.username && ctx.role !== "manager") throw new AppError("Hanya pengunggah atau pemberi tugas yang dapat mengubah tanggal dokumentasi.");
+      const old = item.tanggal || activityDate_(cur) || String(item.at || "").slice(0, 10);
+      if (old === tgl) return { success: true };
+      row.hasil_json = JSON.stringify(cur.hasil.map((h) => h.id === resultId ? Object.assign({}, h, { tanggal: tgl }) : h));
+      pushRiwayat_(row, ctx.me.nama_lengkap || ctx.username, "Tanggal dokumentasi " + item.name + ": " + old + " \u2192 " + tgl);
+      row.updated_at = nowIso();
+      return { success: true };
     }
     function removeTaskResult(token, taskId, resultId) {
       const ctx = getTaskContext_(token, taskId);
@@ -1767,6 +1791,7 @@ var require_app = __commonJS({
         deleteDisposisi,
         addTaskProgress,
         removeTaskResult,
+        updateTaskResultDate,
         saveNotification,
         updateUserProfile,
         saveUserAdmin,
@@ -1882,6 +1907,7 @@ var require_api = __commonJS({
       deleteDisposisi: "Disposisi & Tugas",
       addTaskProgress: "Progres & Hasil Tugas",
       removeTaskResult: "Progres & Hasil Tugas",
+      updateTaskResultDate: "Progres & Hasil Tugas",
       updateUserProfile: "Profil Pengguna",
       saveUserAdmin: "User Management",
       saveUsersBulk: "User Management",
