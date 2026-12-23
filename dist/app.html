@@ -1566,13 +1566,15 @@
       <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
       <span>Dashboard</span>
     </button>
+    <button type="button" onclick="switchView('mytask')" class="mob-nav-btn relative flex flex-col items-center justify-end py-1 text-[10px] font-semibold" data-nav="mytask" aria-label="My Task">
+      <span class="absolute -top-7 left-1/2 -translate-x-1/2 w-14 h-14 rounded-full brand-gradient text-white flex items-center justify-center shadow-lg" style="box-shadow:0 0 0 4px var(--bg-surface),0 8px 18px rgba(15,23,42,.25)">
+        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      </span>
+      <span class="mt-7">My Task</span>
+    </button>
     <button type="button" onclick="switchView('disposisi')" class="mob-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold" data-nav="disposisi">
       <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
       <span>Disposisi</span>
-    </button>
-    <button type="button" onclick="switchView('mytask')" class="mob-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold" data-nav="mytask">
-      <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-      <span>My Task</span>
     </button>
     <button type="button" onclick="openModal('modal-mobile-more')" class="mob-nav-btn flex flex-col items-center justify-center py-1 rounded-xl text-[10px] font-semibold">
       <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
@@ -8481,7 +8483,9 @@
     /** Halaman awal dari pintasan ikon aplikasi (?view=mytask). */
     function requestedStartView() {
       const v = new URLSearchParams(location.search).get('view');
-      return ['mytask', 'disposisi', 'dashboard', 'gallery', 'kaleidoskop'].indexOf(v) > -1 ? v : 'gallery';
+      if (['mytask', 'disposisi', 'dashboard', 'gallery', 'kaleidoskop'].indexOf(v) > -1) return v;
+      // Di HP (tampilan dengan navigasi bawah) halaman awal My Task; di desktop Galeri.
+      return window.matchMedia && window.matchMedia('(max-width: 1023px)').matches ? 'mytask' : 'gallery';
     }
 
     // =========================================================================
